@@ -1,0 +1,169 @@
+package app.stashopt.net
+
+import app.stashopt.core.ArcTrackerParser
+import app.stashopt.core.StashEntry
+import app.stashopt.security.KeyKind
+import app.stashopt.security.KeyVault
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.*
+import okhttp3.HttpUrl
+import okhttp3.Request
+
+/** MetaForge game data. Called only from Refresh and the weekly job, never on screen loads. */
+class MetaForgeClient(private val vault: KeyVault) {
+    private val host = "metaforge.app"
+    private val client = Http.clientFor(host) {
+        vault.get(KeyKind.METAFORGE)?.let { mapOf("X-API-Key" to it) } ?: emptyMap()
+    }
+
+    private fun url(path: String, page: Int, limit: Int, components: Boolean) = HttpUrl.Builder()
+        .scheme("https").host(host).addPathSegments("api/arc-raiders/$path")
+        .addQueryParameter("page", page.toString())
+        .addQueryParameter("limit", limit.toString())
+        .apply { if (components) addQueryParameter("includeComponents", "true") }
+        .build()
+
+    /** GET with 429 handling: waits Retry-After (at most 60 s), up to 3 tries. Returns the body. */
+    private suspend fun get(u: HttpUrl): String {
+        repeat(3) { attempt ->
+            client.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
+                if (r.isSuccessful) return Http.readCapped(r)
+                val f = Http.failure(r)
+                if (r.code == 429 && attempt < 2) {
+                    delay(((f.retryAfterSec ?: 30L).coerceIn(1, 60)) * 1000)
+                } else throw f
+            }
+        }
+        throw HttpFailure(429, null, null)
+    }
+
+    suspend fun fetchAll(path: String, components: Boolean, maxPages: Int, onPage: (Int) -> Unit): List<JsonObject> {
+        val hasKey = vault.get(KeyKind.METAFORGE) != null
+        val out = ArrayList<JsonObject>()
+        var page = 1
+        while (page <= maxPages) {
+            onPage(page)
+            val body = get(url(path, page, 100, components))
+            val root = Json.parseToJsonElement(body) as? JsonObject ?: break
+            (root["data"] as? JsonArray)?.forEach { (it as? JsonObject)?.let(out::add) }
+            val more = ((root["pagination"] as? JsonObject)?.get("hasNextPage") as? JsonPrimitive)?.booleanOrNull ?: false
+            if (!more) break
+            page++
+            // 20 requests a minute without a key.
+            delay(if (hasKey) 400 else 3200)
+        }
+        return out
+    }
+
+    /** Raw first item / quest, for the debug screen (debug builds only). */
+    suspend fun rawSample(path: String): String = get(url(path, 1, 1, path == "items"))
+
+    /** Test button: one tiny request. */
+    suspend fun test(): String = try {
+        get(url("items", 1, 1, false)); if (vault.get(KeyKind.METAFORGE) != null) "MetaForge answered. Your key works." else "MetaForge answered (no key saved, which is fine)."
+    } catch (e: HttpFailure) {
+        when (e.code) {
+            401, 403 -> "MetaForge didn't accept the key. Check it on your metaforge.app profile page."
+            429 -> "MetaForge says too many requests. Try again in a minute."
+            else -> "MetaForge had a problem (error ${e.code}). Try again later."
+        }
+    } catch (e: Exception) { Errors.plain(e) }
+}
+
+data class StashResult(val entries: List<StashEntry>, val capacity: Int?, val rawFirstPage: String)
+
+/** ARC Tracker: GET /api/v2/user/stash and /api/v2/user/hideout with keys; public game data without keys. */
+class ArcTrackerClient(private val vault: KeyVault) {
+    private val host = "arctracker.io"
+    private val client = Http.clientFor(host) {
+        val app = vault.get(KeyKind.ARC_APP); val user = vault.get(KeyKind.ARC_USER)
+        buildMap {
+            if (app != null) put("X-App-Key", app)
+            if (user != null) put("Authorization", "Bearer $user")
+        }
+    }
+
+    suspend fun hasKeys() = vault.get(KeyKind.ARC_APP) != null && vault.get(KeyKind.ARC_USER) != null
+
+    suspend fun fetchStash(): StashResult {
+        if (!hasKeys()) throw MissingKeys()
+        val per = 500
+        val all = ArrayList<StashEntry>()
+        var cap: Int? = null
+        var raw = ""
+        for (page in 1..20) {
+            val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/stash")
+                .addQueryParameter("locale", "en").addQueryParameter("page", page.toString())
+                .addQueryParameter("per_page", per.toString()).addQueryParameter("sort", "name").build()
+            val body = client.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
+                if (!r.isSuccessful) throw Http.failure(r)
+                Http.readCapped(r)
+            }
+            if (page == 1) raw = body
+            val p = ArcTrackerParser.parse(body, page, per)
+            all += p.entries
+            cap = cap ?: p.capacity
+            if (!p.hasMore) break
+        }
+        return StashResult(all, cap, raw)
+    }
+
+    class MissingKeys : Exception()
+
+    /** Public game data: no keys are sent. */
+    private val publicClient = Http.clientFor(host) { emptyMap() }
+
+    /** GET /api/<path> (hideout or projects). Returns the body. */
+    fun fetchPublic(path: String): String {
+        require(path == "hideout" || path == "projects")
+        val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/$path").build()
+        return publicClient.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
+            if (!r.isSuccessful) throw Http.failure(r)
+            Http.readCapped(r)
+        }
+    }
+
+    /** The player's workshop levels. Needs an API key with Hideout ticked. */
+    suspend fun fetchUserHideout(): String {
+        if (!hasKeys()) throw MissingKeys()
+        val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/hideout").addQueryParameter("locale", "en").build()
+        return client.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
+            if (!r.isSuccessful) throw Http.failure(r)
+            Http.readCapped(r)
+        }
+    }
+
+    /** (keys work, plain message). A 404 means the keys work but there is no stash yet. */
+    suspend fun test(): Pair<Boolean, String> = try {
+        fetchStash().let { true to "Connected: ${it.entries.size} item types found in your stash." }
+    } catch (e: Exception) { (e is HttpFailure && e.code == 404) to Errors.arcTracker(e) }
+}
+
+object Errors {
+    /** Plain-English message. Never includes a request, URL with keys, headers or stack trace. */
+    fun plain(e: Throwable): String = when (e) {
+        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException ->
+            "No internet connection, or the site didn't answer. Try again when you're online."
+        is WrongHostException -> "The app refused to send your keys to an unexpected site."
+        is HttpFailure -> "The site had a problem (error ${e.code}). Try again later."
+        is kotlinx.serialization.SerializationException, is IllegalArgumentException -> "The site sent data the app couldn't read."
+        else -> if (e.message == "Response too large") "The site sent far more data than expected, so it was ignored." else "Something went wrong. Try again later."
+    }
+
+    fun arcTracker(e: Throwable): String = when (e) {
+        is ArcTrackerClient.MissingKeys -> "Add both ARC Tracker keys first: the app key and the API key."
+        is HttpFailure -> when (e.code) {
+            401 -> "ARC Tracker refused the keys. Check the app key first (from the DEVELOPER APPS page), then the API key. Keys are shown only once, so if one was copied wrong, make a new one on arctracker.io."
+            403 -> "Your API key doesn't allow reading your stash. On arctracker.io, Settings, Developer access, tap Create API key and tick Stash."
+            404 -> "The keys work, but ARC Tracker has no stash for you yet. Open the ARC Tracker app once so it can read your stash from the game."
+            429 -> {
+                val at = e.resetEpochSec?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(it * 1000)) }
+                "Too many requests to ARC Tracker (500 an hour). " + (at?.let { "Try again after $it." } ?: "Try again later.")
+            }
+            503 -> "ARC Tracker is busy. Try again in ${e.retryAfterSec ?: 60} seconds."
+            in 300..399 -> "ARC Tracker tried to send the app somewhere else, so the app stopped."
+            else -> "ARC Tracker had a problem (error ${e.code}). Try again later."
+        }
+        else -> plain(e)
+    }
+}

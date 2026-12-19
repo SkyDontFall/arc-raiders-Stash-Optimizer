@@ -1,0 +1,124 @@
+bantam-blueprint|Bantam Blueprint|blueprint|1|3000|hornet_driver:8
+barricade-kit-blueprint|Barricade Kit Blueprint|blueprint|1|1000|rusty_arc_steel:3
+burletta-blueprint|Burletta Blueprint|blueprint|1|2000|simple_gun_parts:8
+crash-mat-blueprint|Crash Mat Blueprint|blueprint|1|1000|durable_cloth:5
+gas-mine-blueprint|Gas Mine Blueprint|blueprint|1|1000|household_cleaner:3
+grappling-hook-blueprint|Grappling Hook Blueprint|blueprint|1|2000|rope:10
+il-toro-blueprint|Il Toro Blueprint|blueprint|1|1500|shredder_gyro:5
+lure-grenade-blueprint|Lure Grenade Blueprint|blueprint|1|1000|arc_circuitry:6
+pulse-mine-blueprint|Pulse Mine Blueprint|blueprint|1|1000|industrial_battery:3
+remote-raider-flare-blueprint|Remote Raider Flare Blueprint|blueprint|1|500|chemicals:25
+seeker-grenade-blueprint|Seeker Grenade Blueprint|blueprint|1|1000|rocketeer_driver:1
+stiletto-blueprint|Stiletto Blueprint|blueprint|1|3000|wasp_driver:15
+white-flag-blueprint|White Flag Blueprint|blueprint|1|500|planks:5
+yank-grenade-blueprint|Yank Grenade Blueprint|blueprint|1|1000|steel_cable:8
+barstool-design|Barstool Design|design|1|500|metal_parts:15
+battered-bureau-chair-design|Battered Bureau Chair Design|design|1|500|mechanical_components:3
+battered-diner-chair-design|Battered Diner Chair Design|design|1|500|metal_parts:15
+battered-faculty-table-design|Battered Faculty Table Design|design|1|500|metal_brackets:2
+battered-lab-chair-design|Battered Lab Chair Design|design|1|500|mechanical_components:3
+cafeteria-table-design|Cafeteria Table Design|design|1|500|metal_brackets:2
+diner-stool-design|Diner Stool Design|design|1|500|metal_parts:15
+lab-stool-design|Lab Stool Design|design|1|500|mechanical_components:1
+polished-diner-chair-design|Polished Diner Chair Design|design|1|500|metal_parts:15
+polished-faculty-chair-design|Polished Faculty Chair Design|design|1|500|planks:5
+small-lab-cabinet-design|Small Lab Cabinet Design|design|1|500|metal_parts:15
+study-tv-stand-design|Study TV Stand Design|design|1|500|metal_brackets:1
+sturdy-bureau-chair-design|Sturdy Bureau Chair Design|design|1|500|metal_parts:10
+sturdy-bureau-sofa-design|Sturdy Bureau Sofa Design|design|1|500|sheetmetal:15
+sturdy-lab-cabinet-design|Sturdy Lab Cabinet Design|design|1|500|metal_brackets:2
+sturdy-lab-cabinet-wide-design|Sturdy Lab Cabinet (Wide) Design|design|1|500|metal_brackets:3
+sturdy-lab-chair-design|Sturdy Lab Chair Design|design|1|500|mechanical_components:3
+warehouse-chair-design|Warehouse Chair Design|design|1|500|metal_parts:15
+weather-station-chair-design|Weather Station Chair Design|design|1|500|mechanical_components:1
+work-light-design|Work Light Design|design|1|500|electrical_components:3
+angled-grip-ii-blueprint|Angled Grip II Blueprint|blueprint|2|3000|arc_flex_rubber:5,mechanical_components:1
+anvil-blueprint|Anvil Blueprint|blueprint|2|3000|bully_fragmenter:5,rusted_tools:1
+canto-blueprint|Canto Blueprint|blueprint|2|2000|skulker_targeter:10,steel_spring:5
+compensator-ii-blueprint|Compensator II Blueprint|blueprint|2|2000|cooling_coil:1,rusty_arc_steel:5
+defibrillator-blueprint|Defibrillator Blueprint|blueprint|2|2000|adrenaline_shot:5,syringe:3
+explosive-mine-blueprint|Explosive Mine Blueprint|blueprint|2|2000|comet_igniter:3,sensors:2
+extended-barrel-ii-blueprint|Extended Barrel II Blueprint|blueprint|2|2000|rusty_arc_steel:5,steel_cable:1
+extended-light-mag-ii-blueprint|Extended Light Mag II Blueprint|blueprint|2|2000|dried_out_arc_resin:5,wires:5
+extended-medium-mag-ii-blueprint|Extended Medium Mag II Blueprint|blueprint|2|2000|canister:3,dried_out_arc_resin:5
+extended-shotgun-mag-ii-blueprint|Extended Shotgun Mag II Blueprint|blueprint|2|2000|dried_out_arc_resin:5,mechanical_components:1
+heavy-gun-parts-blueprint|Heavy Gun Parts Blueprint|blueprint|2|2000|simple_gun_parts:5,unusable_weapon:1
+jolt-mine-blueprint|Jolt Mine Blueprint|blueprint|2|2000|advanced_arc_powercell:3,industrial_battery:1
+light-gun-parts-blueprint|Light Gun Parts Blueprint|blueprint|2|2000|simple_gun_parts:5,unusable_weapon:1
+medium-gun-parts-blueprint|Medium Gun Parts Blueprint|blueprint|2|2000|simple_gun_parts:5,unusable_weapon:1
+muzzle-brake-ii-blueprint|Muzzle Brake II Blueprint|blueprint|2|2000|rusty_arc_steel:5,steel_cable:1
+osprey-blueprint|Osprey Blueprint|blueprint|2|3000|camera_lens:1,sentinel_firing_core:3
+rascal-blueprint|Rascal Blueprint|blueprint|2|3000|arc_alloy:15,bombardier_cell:2
+shotgun-choke-ii-blueprint|Shotgun Choke II Blueprint|blueprint|2|2000|heavy_gun_parts:1,rusty_arc_steel:5
+showstopper-blueprint|Showstopper Blueprint|blueprint|2|2000|hornet_driver:5,industrial_battery:3
+silencer-i-blueprint|Silencer I Blueprint|blueprint|2|2000|cooling_coil:1,rusty_arc_steel:5
+smoke-grenade-blueprint|Smoke Grenade Blueprint|blueprint|2|2000|gas_grenade:3,household_cleaner:1
+stable-stock-ii-blueprint|Stable Stock II Blueprint|blueprint|2|2000|arc_flex_rubber:5,rubber_pad:1
+surge-coil-blueprint|Surge Coil Blueprint|blueprint|2|2000|battery:10,hornet_driver:3
+tagging-grenade-blueprint|Tagging Grenade Blueprint|blueprint|2|2000|broken_guidance_system:2,sensors:2
+tether-launcher-blueprint|Tether Launcher Blueprint|blueprint|2|2000|steel_cable:3,unusable_weapon:1
+torrente-blueprint|Torrente Blueprint|blueprint|2|3000|bastion_cell:3,cooling_fan:1
+trailblazer-blueprint|Trailblazer Blueprint|blueprint|2|2000|crude_explosives:5,turbine_compressor:1
+trigger-nade-blueprint|Trigger Nade Blueprint|blueprint|2|2000|pop_trigger:2,radio:2
+venator-blueprint|Venator Blueprint|blueprint|2|3000|leaper_pulse_unit:3,mechanical_components:1
+vertical-grip-ii-blueprint|Vertical Grip II Blueprint|blueprint|2|2000|arc_flex_rubber:5,mechanical_components:1
+vita-shot-blueprint|Vita Shot Blueprint|blueprint|2|2000|microscope:2,syringe:2
+battered-bureau-sofa-design|Battered Bureau Sofa Design|design|2|1000|very_comfortable_pillow:1
+battered-lab-cabinet-design|Battered Lab Cabinet Design|design|2|1000|mechanical_components:3
+battered-lab-cabinet-wide-design|Battered Lab Cabinet (Wide) Design|design|2|1000|mechanical_components:3
+battered-shelf-design|Battered Shelf Design|design|2|1000|rusted_bolts:1
+blue-lab-cabinet-design|Blue Lab Cabinet Design|design|2|1000|rusted_bolts:1
+bureau-ceiling-lamp-design|Bureau Ceiling Lamp Design|design|2|1000|broken_flashlight:1
+chambers-lamp-design|Chambers Lamp Design|design|2|1000|broken_flashlight:1
+clinic-medical-cabinet-design|Clinic Medical Cabinet Design|design|2|1000|planks:20
+diner-cupboard-design|Diner Cupboard Design|design|2|1000|planks:40
+hotel-chair-design|Hotel Chair Design|design|2|1000|spring_cushion:1
+lab-ceiling-light-design|Lab Ceiling Light Design|design|2|1000|broken_flashlight:1
+security-chair-design|Security Chair Design|design|2|1000|mechanical_components:5
+study-armchair-design|Study Armchair Design|design|2|1000|very_comfortable_pillow:1
+sturdy-faculty-table-design|Sturdy Faculty Table Design|design|2|1000|mechanical_components:5
+sturdy-shelf-design|Sturdy Shelf Design|design|2|1000|rusted_bolts:1
+warehouse-dresser-design|Warehouse Dresser Design|design|2|1000|sheetmetal:30
+weather-station-table-design|Weather Station Table Design|design|2|1000|sheetmetal:30
+winter-table-design|Winter Table Design|design|2|1000|planks:40
+bettina-blueprint|Bettina Blueprint|blueprint|3|4500|complex_gun_parts:1,rocketeer_driver:5
+combat-mk-3-flanking-blueprint|Combat Mk. 3 (Flanking) Blueprint|blueprint|3|3000|arc_circuitry:5,mechanical_components:3
+complex-gun-parts-blueprint|Complex Gun Parts Blueprint|blueprint|3|3000|advanced_mechanical_components:1,complex_gun_parts:2
+deadline-blueprint|Deadline Blueprint|blueprint|3|3000|comet_igniter:5,fossilized_lightning:1
+hullcracker-blueprint|Hullcracker Blueprint|blueprint|3|4500|bombardier_cell:5,complex_gun_parts:1
+looting-mk-3-safekeeper-blueprint|Looting Mk. 3 (Safekeeper) Blueprint|blueprint|3|3000|arc_circuitry:5,canister:5
+powered-descender-blueprint|Powered Descender Blueprint|blueprint|3|3000|advanced_electrical_components:1,cooling_fan:2
+silencer-ii-blueprint|Silencer II Blueprint|blueprint|3|3000|advanced_mechanical_components:1,arc_performance_steel:5
+tactical-mk-3-defensive-blueprint|Tactical Mk. 3 (Defensive) Blueprint|blueprint|3|3000|advanced_arc_powercell:2,arc_circuitry:5
+tactical-mk-3-revival-blueprint|Tactical Mk. 3 (Revival) Blueprint|blueprint|3|3000|antiseptic:3,arc_circuitry:5
+vertical-grip-iii-blueprint|Vertical Grip III Blueprint|blueprint|3|3000|advanced_mechanical_components:1,arc_motion_core:6
+vita-spray-blueprint|Vita Spray Blueprint|blueprint|3|3000|antiseptic:5,chemicals:50
+chambers-nightstand-design|Chambers Nightstand Design|design|3|1500|radial_press:1
+diner-ceiling-lamp-design|Diner Ceiling Lamp Design|design|3|1500|broken_taser:3
+diner-shelf-design|Diner Shelf Design|design|3|1500|laser_level:1
+diner-table-design|Diner Table Design|design|3|2000|statuette:1
+faculty-closet-design|Faculty Closet Design|design|3|1500|rusted_bolts:3
+faculty-dresser-design|Faculty Dresser Design|design|3|1500|cable_stripper:2
+holly-bush-design|Holly Bush Design|design|3|2000|candleberries:20
+polished-faculty-table-design|Polished Faculty Table Design|design|3|1500|laser_level:1
+polished-round-sofa-design|Polished Round Sofa Design|design|3|1500|very_comfortable_pillow:1
+red-study-sofa-design|Red Study Sofa Design|design|3|1500|very_comfortable_pillow:1
+restaurant-table-design|Restaurant Table Design|design|3|1500|laser_level:1
+study-ceiling-lamp-design|Study Ceiling Lamp Design|design|3|1500|broken_taser:3
+sturdy-faculty-chair-design|Sturdy Faculty Chair Design|design|3|1500|radial_press:1
+tufted-sofa-design|Tufted Sofa Design|design|3|2000|very_comfortable_pillow:3
+action-economy|Action Economy (Ergonomic Bolt)|perk|4|5000|sentinel_firing_core:8
+beam-resonance-tech|Beam Resonance Tech (Ramping Damage)|perk|4|5000|queen_reactor:2
+burst-assembly-recovery|Burst Assembly Recovery (Burst Fire)|perk|4|5000|pop_trigger:20
+compact-combustion-charges|Compact Combustion Charges (Incendiary Grenades)|perk|4|5000|bombardier_cell:5
+embedded-blast-engineering|Embedded Blast Engineering (X-Rounds)|perk|4|5000|rocketeer_driver:5
+extended-burst-cycles|Extended Burst Cycles (Increased Burst)|perk|4|5000|comet_igniter:10
+high-voltage-exposure|High-Voltage Exposure (Charged Burst)|perk|4|5000|leaper_pulse_unit:5
+magazine-geometry-101|Magazine Geometry 101 (Drum Mag)|perk|4|5000|bastion_cell:5
+mobile-fire-grip-fittings|Mobile-Fire Grip Fittings (Sprint Shooting)|perk|4|5000|skulker_targeter:20
+shield-stress-testing|Shield Stress Testing (Anti-Shield)|perk|4|5000|matriarch_reactor:2
+solid-core-casting-tech|Solid-Core Casting Tech (Slug Rounds)|perk|4|5000|tick_pod:20
+targeted-component-trial|Targeted Component Trial (Anti-Weak Point)|perk|4|5000|fireball_burner:20
+thermite-tipped-rounds|Thermite-Tipped Rounds (Incendiary Rounds)|perk|4|5000|firefly_burner:5
+top-mounted-optics-retrofittings|Top Mounted Optics Retrofittings (Scoped)|perk|4|5000|snitch_scanner:14
+trigger-reset-systems|Trigger Reset Systems (Semi-Auto)|perk|4|5000|vaporizer_regulator:4

@@ -1,0 +1,163 @@
+package app.stashopt.core
+
+import kotlinx.serialization.Serializable
+
+/** One game item. Short field names keep the bundled snapshot small. */
+@Serializable
+data class GameItem(
+    val id: String,
+    val n: String,
+    val t: String = "Misc",
+    val r: String? = null,
+    val v: Long = 0,
+    val s: Int = 1,
+    /** Recipe: input item id to quantity per craft. */
+    val rc: Map<String, Int>? = null,
+    /** Benches that can craft it (community bench ids). Empty = anywhere. */
+    val b: List<String> = emptyList(),
+    val bl: Int = 1,
+    /** How many one craft makes. */
+    val q: Int = 1,
+    /** What recycling one gives. */
+    val ry: Map<String, Int>? = null,
+    /** Research Points one gives at the Research Station (research items only). */
+    val rp: Int = 0,
+)
+
+@Serializable
+data class Goal(
+    val id: String,
+    val g: String,
+    val n: String,
+    val req: Map<String, Int>,
+    /** What has to happen before it can be built, e.g. "Needs 4 Outpost rooms". */
+    val pre: String? = null,
+    /** Steps that aren't items (ARC damage, a task). Shown, never planned for. */
+    val x: List<String> = emptyList(),
+    /** Workshop station id and level, for workshop upgrades. */
+    val st: String? = null,
+    val lv: Int = 0,
+    /** Research Points needed (Research Station researches). */
+    val rp: Int = 0,
+    /** Research kind: blueprint, design or perk. */
+    val k: String? = null,
+)
+
+/** A workshop station. Its upgrades are the goals whose st is this id. */
+@Serializable
+data class Station(val id: String, val n: String, val max: Int, val note: String? = null)
+
+object Groups {
+    const val WORKSHOP = "Workshop upgrades"
+    const val OUTPOST = "Outpost rooms"
+    const val PROJECTS = "Projects"
+    const val QUESTS = "Quests"
+    const val RESEARCH = "Research Station"
+}
+
+@Serializable
+data class GameData(
+    val items: List<GameItem>,
+    val goals: List<Goal>,
+    val benches: Map<String, String>,
+    val metaforgeAt: Long = 0,
+    val communitySha: String = "",
+    val stations: List<Station> = emptyList(),
+    /** When the workshop, project and research costs were published, and by whom. */
+    val workshopAt: Long = 0,
+    val workshopSource: String = "",
+) {
+    @kotlinx.serialization.Transient
+    val byId: Map<String, GameItem> = items.associateBy { it.id }
+    @kotlinx.serialization.Transient
+    val goalById: Map<String, Goal> = goals.associateBy { it.id }
+}
+
+/** What a furniture piece accepts. */
+enum class Accepts { TRINKETS, WEAPONS, RECYCLABLES, FOOD }
+
+@Serializable
+data class Furniture(
+    val uid: String,
+    val name: String,
+    val slots: Int,
+    val accepts: Set<Accepts>,
+)
+
+/** Everything the user owns and chose, saved on the phone and in backups (never keys). */
+@Serializable
+data class AppState(
+    val inv: Map<String, Int> = emptyMap(),
+    val out: Map<String, Int> = emptyMap(),
+    val keep: Map<String, Int> = emptyMap(),
+    val never: Set<String> = emptySet(),
+    val goals: Set<String> = emptySet(),
+    val done: Set<String> = emptySet(),
+    val slots: Int = 160,
+    val furn: List<Furniture> = emptyList(),
+    val bench: Map<String, Int> = emptyMap(),
+    val gear: Boolean = false,
+    /** ARC Tracker / pasted id or name key -> MetaForge id, picked by hand. */
+    val manualMatches: Map<String, String> = emptyMap(),
+    val lastSync: Long = 0,
+    val bgSync: Boolean = false,
+    val bgUnmetered: Boolean = false,
+)
+
+enum class Kind(val label: String) {
+    MAT("Materials"), RES("Research items"), USE("Ammo and consumables"), GEAR("Weapons and gear"), TRIN("Trinkets"), OTH("Keys and other")
+}
+
+object Types {
+    val MATS = setOf("Basic Material", "Topside Material", "Refined Material", "Recyclable", "Nature", "Misc", "Material")
+    val USE = setOf("Quick Use", "Ammunition")
+    val GEAR = setOf("Weapon", "Augment", "Shield", "Modification")
+    val CRAFTABLE = setOf("Basic Material", "Topside Material", "Refined Material", "Quick Use", "Ammunition", "Nature", "Misc", "Material")
+    /** Not stash items: never listed. */
+    val HIDDEN = setOf("Cosmetic", "Outfits", "Stencil", "Design", "Research")
+    const val RESEARCH_ITEM = "Research Item"
+    val FOOD_NAMES = setOf("apricot", "lemon", "prickly pear", "agave", "roots")
+
+    fun kind(it: GameItem?): Kind = when {
+        it == null -> Kind.OTH
+        it.t == RESEARCH_ITEM -> Kind.RES
+        it.t in MATS -> Kind.MAT
+        it.t in USE -> Kind.USE
+        it.t in GEAR -> Kind.GEAR
+        it.t == "Trinket" -> Kind.TRIN
+        else -> Kind.OTH
+    }
+
+    fun isFood(it: GameItem) = Matcher.norm(it.n) in FOOD_NAMES
+
+    fun accepts(f: Furniture, it: GameItem?): Boolean {
+        if (it == null) return false
+        return (Accepts.TRINKETS in f.accepts && it.t == "Trinket") ||
+            (Accepts.WEAPONS in f.accepts && it.t == "Weapon") ||
+            (Accepts.RECYCLABLES in f.accepts && it.t == "Recyclable") ||
+            (Accepts.FOOD in f.accepts && isFood(it))
+    }
+}
+
+/** The 15 outpost furniture pieces from the prototype, used to seed the editable list. */
+object FurnitureCatalog {
+    private val T = setOf(Accepts.TRINKETS)
+    private val W = setOf(Accepts.WEAPONS)
+    val pieces: List<Furniture> = listOf(
+        Furniture("sturdy_shelf", "Sturdy Shelf", 24, T),
+        Furniture("diner_cupboard", "Diner Cupboard", 16, setOf(Accepts.TRINKETS, Accepts.RECYCLABLES, Accepts.FOOD)),
+        Furniture("chambers_shelf", "Chambers Shelf", 12, T),
+        Furniture("cafeteria_table", "Cafeteria Table", 10, T),
+        Furniture("ornate_den_shelf", "Ornate Den Shelf", 7, T),
+        Furniture("polished_den_shelf", "Polished Den Shelf", 6, T),
+        Furniture("warehouse_dresser", "Warehouse Dresser", 5, T),
+        Furniture("sturdy_weapon_rack", "Sturdy Weapon Rack", 4, W),
+        Furniture("polished_weapon_rack", "Polished Weapon Rack", 4, W),
+        Furniture("battered_weapon_rack", "Battered Weapon Rack", 3, W),
+        Furniture("clinic_medical_cabinet", "Clinic Medical Cabinet", 3, T),
+        Furniture("diner_sofa", "Diner Sofa", 3, T),
+        Furniture("sturdy_den_shelf", "Sturdy Den Shelf", 3, T),
+        Furniture("battered_den_shelf", "Battered Den Shelf", 2, T),
+        Furniture("battered_stash", "Battered Stash", 1, T),
+    )
+}
