@@ -16,6 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.stashoptimizer.ui.gallery.DesignGallery
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -89,6 +93,17 @@ class DebugViewModel @Inject constructor(
 @Composable
 fun DebugScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: DebugViewModel = hiltViewModel()) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
+    var gallery by rememberSaveable { mutableStateOf(false) }
+    if (gallery) {
+        Column(Modifier.fillMaxSize()) {
+            StashTopBar(
+                title = "Design gallery",
+                navigation = { StashIconButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", { gallery = false }) },
+            )
+            DesignGallery(Modifier.weight(1f))
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         StashTopBar(
             title = "Debug",
@@ -105,6 +120,7 @@ fun DebugScreen(contentPadding: PaddingValues, onBack: () -> Unit, viewModel: De
                     ArcEndpoint.entries.forEach { e ->
                         StashButton(e.label, onClick = { viewModel.fetch(e) }, kind = ButtonKind.Tonal, enabled = !ui.busy)
                     }
+                    StashButton("Design gallery", onClick = { gallery = true }, kind = ButtonKind.Ghost)
                 }
             }
             ui.error?.let { item { Warning(it) } }

@@ -55,6 +55,10 @@ import com.stashoptimizer.ui.common.ago
 import com.stashoptimizer.ui.common.fmt
 import com.stashoptimizer.ui.components.ButtonKind
 import com.stashoptimizer.ui.components.HudPanel
+import com.stashoptimizer.ui.components.KeyCard
+import com.stashoptimizer.ui.components.KeyCheck
+import com.stashoptimizer.ui.components.StashDialog
+import com.stashoptimizer.ui.components.StashTextField
 import com.stashoptimizer.ui.components.SectionHeader
 import com.stashoptimizer.ui.components.StashButton
 import com.stashoptimizer.ui.components.StashIconButton
@@ -89,34 +93,45 @@ class SettingsViewModel @Inject constructor(
     val catalog: StateFlow<GameCatalog?> = gameData.catalogFlow
     val refreshProgress: StateFlow<String?> = gameData.progress
 
-    private val _keyResult = MutableStateFlow<Map<ArcKey, String>>(emptyMap())
-    /** Per-key plain-English result of the last Save or Test. */
-    val keyResult: StateFlow<Map<ArcKey, String>> = _keyResult.asStateFlow()
-    private val _testing = MutableStateFlow(false)
-    val testing: StateFlow<Boolean> = _testing.asStateFlow()
+    private val _checks = MutableStateFlow<Map<ArcKey, KeyCheck>>(emptyMap())
+    /** Per-key result of the last Save, Test or Remove, in plain English. */
+    val checks: StateFlow<Map<ArcKey, KeyCheck>> = _checks.asStateFlow()
+    private val _editError = MutableStateFlow<String?>(null)
+    /** Why the key typed in the edit dialog can't be saved. */
+    val editError: StateFlow<String?> = _editError.asStateFlow()
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage: StateFlow<String?> = _refreshMessage.asStateFlow()
 
-    private fun result(k: ArcKey, msg: String) { _keyResult.value = _keyResult.value + (k to msg) }
+    private fun check(k: ArcKey, c: KeyCheck) { _checks.value = _checks.value + (k to c) }
 
-    /** Returns true when saved. */
+    fun clearEditError() { _editError.value = null }
+
+    /** Checks and saves a key; [onSaved] closes the dialog. */
     fun saveKey(k: ArcKey, value: String, onSaved: () -> Unit) = viewModelScope.launch {
         val problem = keys.validate(k, value)
-        if (problem != null) { result(k, problem); return@launch }
+        if (problem != null) { _editError.value = problem; return@launch }
         runCatching { keys.save(k, value) }
-            .onSuccess { result(k, "Saved and encrypted on this phone."); onSaved() }
-            .onFailure { result(k, "The key couldn't be stored securely on this phone. Try again.") }
+            .onSuccess {
+                _editError.value = null
+                check(k, KeyCheck.Untested)
+                onSaved()
+                // Test straight away when both keys are there.
+                if (keyStatus.value.complete || keys.keys() != null) test(k)
+            }
+            .onFailure { _editError.value = "The key couldn't be stored securely on this phone. Try again." }
     }
 
     fun test(k: ArcKey) = viewModelScope.launch {
-        _testing.value = true
-        result(k, sync.testKeys())
-        _testing.value = false
+        ArcKey.entries.forEach { check(it, KeyCheck.Testing) }
+        val r = sync.testKeys()
+        // ARC Tracker checks both keys together, so the result applies to both.
+        ArcKey.entries.forEach { check(it, if (r.ok) KeyCheck.Ok(r.message) else KeyCheck.Failed(r.message)) }
     }
 
-    fun clearKey(k: ArcKey) = viewModelScope.launch {
+    fun clearKey(k: ArcKey, onDone: () -> Unit) = viewModelScope.launch {
         keys.clear(k)
-        result(k, "Removed.")
+        check(k, KeyCheck.Untested)
+        onDone()
     }
 
     fun refreshGameData() = viewModelScope.launch {
@@ -149,9 +164,11 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun restoreFrom(uri: Uri) = viewModelScope.launch {
-        val problem = withContext(Dispatchers.IO) {
-            runCatching { context.contentResolver.openInputStream(uri)?.use { backup.restore(it) } ?: "That file couldn't be opened." }
-                .getOrElse { "That file couldn't be opened." }
+        val problem: String? = withContext(Dispatchers.IO) {
+            runCatching {
+                val stream = context.contentResolver.openInputStream(uri) ?: return@runCatching "That file couldn't be opened."
+                stream.use { backup.restore(it) } // null means it worked
+            }.getOrElse { "That file couldn't be opened." }
         }
         messages.show(problem ?: "Restored from backup. Undo brings back what you had.", undoable = problem == null)
     }
@@ -176,8 +193,9 @@ fun SettingsScreen(
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
     val progress by viewModel.refreshProgress.collectAsStateWithLifecycle()
     val refreshMessage by viewModel.refreshMessage.collectAsStateWithLifecycle()
-    val keyResult by viewModel.keyResult.collectAsStateWithLifecycle()
-    val testing by viewModel.testing.collectAsStateWithLifecycle()
+    val checks by viewModel.checks.collectAsStateWithLifecycle()
+    val editError by viewModel.editError.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf<ArcKey?>(null) }
     val list = rememberLazyListState()
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(viewModel::exportTo)
@@ -211,29 +229,18 @@ fun SettingsScreen(
             }
 
             item { SectionHeader("ARC Tracker keys", eyebrow = "Keys") }
-            item {
-                KeyCard(
-                    key = ArcKey.APP,
-                    last4 = status.appKeyLast4,
-                    help = "Get it on arctracker.io: open the Developer Dashboard and register an app. It starts arc_k1_.",
-                    result = keyResult[ArcKey.APP],
-                    testing = testing,
-                    onSave = viewModel::saveKey,
-                    onTest = { viewModel.test(ArcKey.APP) },
-                    onClear = { viewModel.clearKey(ArcKey.APP) },
-                )
-            }
-            item {
-                KeyCard(
-                    key = ArcKey.PERSONAL,
-                    last4 = status.personalKeyLast4,
-                    help = "Get it on arctracker.io: Settings > Developer Access. Tick stash:read, hideout:read, quests:read, projects:read and blueprints:read. It starts arc_u1_.",
-                    result = keyResult[ArcKey.PERSONAL],
-                    testing = testing,
-                    onSave = viewModel::saveKey,
-                    onTest = { viewModel.test(ArcKey.PERSONAL) },
-                    onClear = { viewModel.clearKey(ArcKey.PERSONAL) },
-                )
+            item { Muted("Keys are encrypted with Android's secure key storage and only the last 4 characters are ever shown. They're not included in backups.") }
+            ArcKey.entries.forEach { k ->
+                item(key = k.name) {
+                    KeyCard(
+                        label = k.label,
+                        hint = KEY_HELP.getValue(k),
+                        last4 = if (k == ArcKey.APP) status.appKeyLast4 else status.personalKeyLast4,
+                        check = checks[k] ?: KeyCheck.Untested,
+                        onEdit = { viewModel.clearEditError(); editing = k },
+                        onTest = { viewModel.test(k) },
+                    )
+                }
             }
             if (firstLaunch && status.complete) item {
                 StashButton("Done, take me to the app", onClick = { viewModel.finishFirstLaunch(onDone) }, modifier = Modifier.fillMaxWidth())
@@ -300,46 +307,55 @@ fun SettingsScreen(
             }
         }
     }
+    editing?.let { k ->
+        KeyEditDialog(
+            key = k,
+            isSet = (if (k == ArcKey.APP) status.appKeyLast4 else status.personalKeyLast4) != null,
+            error = editError,
+            onDismiss = { editing = null },
+            onSave = { v -> viewModel.saveKey(k, v) { editing = null } },
+            onRemove = { viewModel.clearKey(k) { editing = null } },
+        )
+    }
 }
 
+private val KEY_HELP = mapOf(
+    ArcKey.APP to "On arctracker.io, open the Developer Dashboard and register an app. It starts arc_k1_.",
+    ArcKey.PERSONAL to "On arctracker.io, open Settings > Developer Access. Tick stash:read, hideout:read, quests:read, " +
+        "projects:read and blueprints:read. It starts arc_u1_.",
+)
+
 @Composable
-private fun KeyCard(
+private fun KeyEditDialog(
     key: ArcKey,
-    last4: String?,
-    help: String,
-    result: String?,
-    testing: Boolean,
-    onSave: (ArcKey, String, () -> Unit) -> Unit,
-    onTest: () -> Unit,
-    onClear: () -> Unit,
+    isSet: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    onRemove: () -> Unit,
 ) {
     var value by remember { mutableStateOf("") }
-    HudPanel(accent = if (last4 != null) Stash.colors.positive else Stash.colors.warning) {
-        Text(key.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Text(
-            if (last4 != null) "Set: ending in $last4" else "Missing",
-            style = Stash.type.mono,
-            color = if (last4 != null) Stash.colors.positive else Stash.colors.warning,
-        )
-        Muted(help)
-        OutlinedTextField(
+    StashDialog(
+        title = key.label,
+        eyebrow = if (isSet) "Replace key" else "Add key",
+        onDismiss = onDismiss,
+        confirmLabel = "Save",
+        onConfirm = { onSave(value) },
+        confirmEnabled = value.isNotBlank(),
+    ) {
+        Muted(KEY_HELP.getValue(key))
+        StashTextField(
             value = value,
             onValueChange = { value = it.trim() },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text(if (last4 != null) "Paste a new key to replace it" else "Paste the key") },
-            placeholder = { Text("${key.prefix}…") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+            label = "Paste the key",
+            placeholder = "${key.prefix}…",
+            secret = true,
+            mono = true,
+            error = error,
+            keyboardType = KeyboardType.Password,
+            onImeAction = { if (value.isNotBlank()) onSave(value) },
         )
-        FlowRowButtons {
-            StashButton("Save", onClick = { onSave(key, value) { value = "" } }, enabled = value.isNotBlank())
-            if (last4 != null) {
-                StashButton("Test", onClick = onTest, kind = ButtonKind.Tonal, loading = testing, enabled = !testing)
-                StashButton("Remove", onClick = onClear, kind = ButtonKind.Ghost)
-            }
-        }
-        result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        if (isSet) StashButton("Remove this key", onClick = onRemove, kind = ButtonKind.Danger)
     }
 }
 

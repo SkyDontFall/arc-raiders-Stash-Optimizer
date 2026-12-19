@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import com.stashoptimizer.ui.components.StashTransitions
 import com.stashoptimizer.ui.screens.debug.DebugScreen
 import com.stashoptimizer.ui.screens.goals.GoalsScreen
 import com.stashoptimizer.ui.screens.load.LoadScreen
@@ -28,7 +29,15 @@ fun StashNavHost(
 ) {
     val go: (String) -> Unit = { route -> nav.navigateTopLevel(route) }
     val openSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } }
-    NavHost(nav, startDestination = startRoute, modifier = modifier) {
+    NavHost(
+        nav,
+        startDestination = startRoute,
+        modifier = modifier,
+        enterTransition = StashTransitions.enter,
+        exitTransition = StashTransitions.exit,
+        popEnterTransition = StashTransitions.popEnter,
+        popExitTransition = StashTransitions.popExit,
+    ) {
         composable(TopLevelRoute.PLAN.route) { PlanScreen(contentPadding, onNavigate = go, onOpenSettings = openSettings) }
         composable(TopLevelRoute.STASH.route) { StashScreen(contentPadding, onOpenSettings = openSettings) }
         composable(TopLevelRoute.GOALS.route) { GoalsScreen(contentPadding, onOpenSettings = openSettings) }

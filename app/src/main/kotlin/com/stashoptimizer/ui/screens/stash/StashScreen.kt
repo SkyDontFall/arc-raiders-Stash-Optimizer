@@ -39,7 +39,9 @@ import com.stashoptimizer.ui.common.Muted
 import com.stashoptimizer.ui.common.NumberDialog
 import com.stashoptimizer.ui.common.fmt
 import com.stashoptimizer.ui.components.ButtonKind
-import com.stashoptimizer.ui.components.HudPanel
+import com.stashoptimizer.ui.components.HudSegmented
+import com.stashoptimizer.ui.components.StashSearchField
+import com.stashoptimizer.ui.components.StashTextField
 import com.stashoptimizer.ui.components.ItemRow
 import com.stashoptimizer.ui.components.QuantityStepper
 import com.stashoptimizer.ui.components.StashButton
@@ -64,7 +66,6 @@ fun StashScreen(
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val sort by viewModel.sort.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
-    var sortMenu by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Editing?>(null) }
 
@@ -74,12 +75,6 @@ fun StashScreen(
             eyebrow = ui?.let { "${fmt(it.totalItems)} items · ${fmt(it.snapshot.plan.before)} slots" },
             scrolled = list.canScrollBackward,
             actions = {
-                StashIconButton(Icons.Outlined.Sort, "Sort", { sortMenu = true })
-                DropdownMenu(sortMenu, onDismissRequest = { sortMenu = false }) {
-                    StashSort.entries.forEach { o ->
-                        DropdownMenuItem(text = { Text((if (o == sort) "✓ " else "") + o.label) }, onClick = { viewModel.sort.value = o; sortMenu = false })
-                    }
-                }
                 StashIconButton(Icons.Outlined.DeleteSweep, "Empty my stash list", { confirmClear = true })
                 StashIconButton(Icons.Outlined.Settings, "Settings", onOpenSettings)
             },
@@ -93,13 +88,11 @@ fun StashScreen(
                 Muted("Change any number with + and −, or tap it to type. \"Keep at least\" stops the plan from crafting, moving or selling below that amount.")
             }
             item {
-                OutlinedTextField(
-                    value = addQuery,
-                    onValueChange = { viewModel.addQuery.value = it },
+                StashSearchField(
+                    query = addQuery,
+                    onQueryChange = { viewModel.addQuery.value = it },
                     modifier = Modifier.fillMaxWidth(),
-                    leadingIcon = { androidx.compose.material3.Icon(Icons.Outlined.Search, null) },
-                    placeholder = { Text("Add an item: type its name") },
-                    singleLine = true,
+                    placeholder = "Add an item: type its name",
                 )
             }
             val sugg = ui?.suggestions.orEmpty()
@@ -116,12 +109,19 @@ fun StashScreen(
                 }
             }
             item {
-                OutlinedTextField(
+                StashTextField(
                     value = filter,
                     onValueChange = { viewModel.filter.value = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("Filter my items") },
-                    singleLine = true,
+                    placeholder = "Filter my items",
+                )
+            }
+            item {
+                HudSegmented(
+                    options = listOf("Slots", "Name", "Kind"),
+                    selectedIndex = sort.ordinal,
+                    onSelect = { viewModel.sort.value = StashSort.entries[it] },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             val rows = ui?.rows.orEmpty()
@@ -159,7 +159,7 @@ fun StashScreen(
     }
 
     when (val e = editing) {
-        is Editing.Qty -> NumberDialog("How many ${e.item.name}?", e.qty, onDismiss = { editing = null }) {
+        is Editing.Qty -> NumberDialog("How many ${e.item.name}?", e.qty, onDismiss = { editing = null }, quickAmounts = listOf(e.item.stackSize, 10, 100).distinct()) {
             viewModel.setQty(e.item, it); editing = null
         }
         is Editing.Keep -> NumberDialog("Keep at least how many ${e.item.name}?", e.qty, label = "Keep at least", onDismiss = { editing = null }) {

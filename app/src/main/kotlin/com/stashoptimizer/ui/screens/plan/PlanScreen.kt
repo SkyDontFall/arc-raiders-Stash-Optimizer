@@ -1,6 +1,16 @@
 package com.stashoptimizer.ui.screens.plan
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.runtime.remember
+import com.stashoptimizer.core.model.Slots
+import com.stashoptimizer.ui.components.ActionCard
+import com.stashoptimizer.ui.components.ActionLine
+import com.stashoptimizer.ui.components.ConfirmStamp
+import com.stashoptimizer.ui.components.EmptyState
+import com.stashoptimizer.ui.components.LoadingState
+import com.stashoptimizer.ui.components.PlanAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -66,6 +76,8 @@ fun PlanScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     var showAllSells by rememberSaveable { mutableStateOf(false) }
+    var stamp by remember { mutableStateOf<Pair<String?, Int>>(null to 0) }
+    fun fire(text: String) { stamp = text to stamp.second + 1 }
 
     Column(Modifier.fillMaxSize()) {
         StashTopBar(
@@ -76,9 +88,10 @@ fun PlanScreen(
         )
         val s = snap
         if (s == null) {
-            Box48 { Muted("Working out your plan…") }
+            LoadingState(caption = "Running the plan")
             return@Column
         }
+        Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = list,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = contentPadding.calculateBottomPadding() + 24.dp),
@@ -117,10 +130,10 @@ fun PlanScreen(
             item { SectionHeader("Craft these", index = 1, eyebrow = "Craft", count = p.crafts.size) }
             if (p.crafts.isEmpty()) item { Muted("Nothing to craft right now: no recipe frees space with what you can spare.") }
             itemsIndexed(p.crafts, key = { _, c -> "craft-${c.itemId}" }) { i, c ->
-                CraftCard(s, c, onNever = { viewModel.never(s, c.itemId) }, modifier = Modifier.enterStagger(i))
+                CraftCard(s, c, onNever = { fire("HIDDEN"); viewModel.never(s, c.itemId) }, modifier = Modifier.enterStagger(i))
             }
             if (p.crafts.isNotEmpty()) item {
-                StashButton("I crafted these, update my stash", onClick = { viewModel.didCraft(s) }, modifier = Modifier.fillMaxWidth())
+                StashButton("I crafted these, update my stash", onClick = { fire("CRAFTED"); viewModel.didCraft(s) }, modifier = Modifier.fillMaxWidth())
             }
 
             // 2. Move
@@ -139,7 +152,7 @@ fun PlanScreen(
             itemsIndexed(p.moves, key = { _, f -> "move-${f.furniture.id}" }) { i, f -> MoveCard(s, f, Modifier.enterStagger(i)) }
             if (p.moves.isNotEmpty()) item {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StashButton("I moved these, update my stash", onClick = { viewModel.didMove(s) }, modifier = Modifier.fillMaxWidth())
+                    StashButton("I moved these, update my stash", onClick = { fire("MOVED"); viewModel.didMove(s) }, modifier = Modifier.fillMaxWidth())
                     Muted("${plural(p.furnitureFree, "furniture slot")} left over.")
                 }
             }
@@ -158,9 +171,9 @@ fun PlanScreen(
             itemsIndexed(shown, key = { _, x -> "sell-${x.itemId}" }) { i, x ->
                 SellCard(
                     s, x,
-                    onSold = { viewModel.sold(s, x.itemId, x.qty) },
-                    onRecycled = { viewModel.recycled(s, x.itemId, x.qty) },
-                    onKeep = { viewModel.keepAll(s, x.itemId) },
+                    onSold = { fire("SOLD"); viewModel.sold(s, x.itemId, x.qty) },
+                    onRecycled = { fire("RECYCLED"); viewModel.recycled(s, x.itemId, x.qty) },
+                    onKeep = { fire("KEPT"); viewModel.keepAll(s, x.itemId) },
                     modifier = Modifier.enterStagger(i),
                 )
             }
@@ -168,84 +181,65 @@ fun PlanScreen(
                 StashButton("Show all ${p.sells.size}", onClick = { showAllSells = true }, kind = ButtonKind.Ghost)
             }
         }
+        ConfirmStamp(text = stamp.first, trigger = stamp.second, modifier = Modifier.align(Alignment.Center))
+        }
     }
-}
-
-@Composable
-private fun Box48(content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
 }
 
 @Composable
 private fun EmptyPlan(onLoad: () -> Unit, onExample: () -> Unit) {
-    HudPanel {
-        Text("Your stash is empty here", style = MaterialTheme.typography.headlineSmall)
-        Spacer(Modifier.height(4.dp))
-        Muted("Load your stash first. Then this page shows what to craft, what to move into outpost furniture and what to sell.")
-        Spacer(Modifier.height(16.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StashButton("Load my stash", onClick = onLoad, modifier = Modifier.fillMaxWidth())
-            StashButton("Try it with an example stash", onClick = onExample, kind = ButtonKind.Outline, modifier = Modifier.fillMaxWidth())
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        EmptyState(
+            title = "Your stash is empty here",
+            body = "Load your stash first. Then this page shows what to craft, what to move into outpost furniture and what to sell.",
+            icon = Icons.Outlined.Inventory2,
+            actionLabel = "Load my stash",
+            onAction = onLoad,
+        )
+        StashButton("Try it with an example stash", onClick = onExample, kind = ButtonKind.Outline, modifier = Modifier.fillMaxWidth())
     }
 }
 
-@Composable
-private fun SavedSlots(n: Int) {
-    Column(horizontalAlignment = Alignment.End) {
-        Text("−$n", style = Stash.type.stat, color = Stash.colors.positive)
-        Text(if (n == 1) "slot" else "slots", style = MaterialTheme.typography.labelSmall, color = Stash.colors.textMuted)
-    }
+private fun line(s: PlanSnapshot, id: String, qty: Int): ActionLine {
+    val item = s.itemsById[id]
+    return ActionLine(s.name(id), qty, item?.category, item?.rarity)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CraftCard(s: PlanSnapshot, c: CraftStep, onNever: () -> Unit, modifier: Modifier = Modifier) {
     val item = s.itemsById[c.itemId]
-    HudPanel(modifier, accent = Stash.colors.materials) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Craft ${fmt(c.crafts)} × ${s.name(c.itemId)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                }
-                if (c.makes != c.crafts) Tag("makes ${fmt(c.makes)}")
-                Text("Uses ${listQ(c.uses, s::name)}", style = MaterialTheme.typography.bodyMedium)
-                if (item != null && item.benches.isNotEmpty()) {
-                    Muted("${item.benches.joinToString(" or ") { s.catalog.benchName(it) }} level ${item.benchLevel}")
-                }
-                Warning(
-                    c.recycleBack?.let { "If you change your mind, recycling gives back only ${listQ(it, s::name)}." }
-                        ?: "Can't be broken back down into parts.",
-                )
-                val value = if (c.valueAfter >= c.valueBefore) "Worth ${fmt(c.valueAfter)} coins, up from ${fmt(c.valueBefore)}."
-                else "Worth ${fmt(c.valueAfter)} coins, down from ${fmt(c.valueBefore)}."
-                if (c.bigValueDrop) Warning(value) else Muted(value)
-            }
-            SavedSlots(c.slotsSaved)
-        }
-        FlowRow(Modifier.padding(top = 8.dp)) {
-            StashButton("Never suggest this", onClick = onNever, kind = ButtonKind.Ghost)
-        }
+    val bench = item?.takeIf { it.benches.isNotEmpty() }?.let { i -> "${i.benches.joinToString(" or ") { s.catalog.benchName(it) }} · L${i.benchLevel}" }
+    val drop = if (c.valueBefore > 0) ((c.valueBefore - c.valueAfter) * 100 / c.valueBefore) else 0
+    ActionCard(
+        action = PlanAction.CRAFT,
+        title = "Craft ${fmt(c.crafts)} × ${s.name(c.itemId)}",
+        slotsFreed = c.slotsSaved,
+        modifier = modifier,
+        inputs = c.uses.map { (id, q) -> line(s, id, q) },
+        output = line(s, c.itemId, c.makes),
+        eyebrow = bench,
+        notes = listOf("Coins ${fmt(c.valueBefore)} → ${fmt(c.valueAfter)}"),
+        warnings = listOfNotNull(
+            c.recycleBack?.let { "Recycling gives back only ${listQ(it, s::name)}" } ?: "Can't be broken back down into parts",
+            if (c.bigValueDrop) "Coin value drops $drop%" else null,
+        ),
+    ) {
+        StashButton("Never suggest this", onClick = onNever, kind = ButtonKind.Ghost)
     }
 }
 
 @Composable
 private fun MoveCard(s: PlanSnapshot, f: FurnitureLoad, modifier: Modifier = Modifier) {
-    HudPanel(modifier, accent = Stash.colors.trinkets) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(f.type.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(listQ(f.items, s::name), style = MaterialTheme.typography.bodyMedium)
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("${f.slotsFilled}/${f.type.slots}", style = Stash.type.stat)
-                Text("slots filled", style = MaterialTheme.typography.labelSmall, color = Stash.colors.textMuted)
-            }
-        }
-    }
+    ActionCard(
+        action = PlanAction.MOVE,
+        title = f.type.name,
+        slotsFreed = f.items.entries.sumOf { (id, q) -> Slots.of(s.itemsById[id], q) },
+        modifier = modifier,
+        inputs = f.items.map { (id, q) -> line(s, id, q) },
+        eyebrow = "${f.slotsFilled}/${f.type.slots} slots filled",
+    )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SellCard(
     s: PlanSnapshot,
@@ -255,27 +249,26 @@ private fun SellCard(
     onKeep: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    HudPanel(modifier, accent = if (x.neededToFit) Stash.colors.negative else null) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("${s.name(x.itemId)} × ${fmt(x.qty)}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                val recycle = x.recycleGets?.let { gets ->
-                    val effect = when {
-                        (x.recycleNet ?: 0) > 0 -> " (frees ${x.recycleNet})"
-                        (x.recycleNet ?: 0) < 0 -> " (needs ${-(x.recycleNet ?: 0)} more slots)"
-                        else -> ""
-                    }
-                    ", or recycle into ${listQ(gets, s::name)}$effect"
-                } ?: ""
-                Text("Sell for ${fmt(x.coins)} coins$recycle.", style = MaterialTheme.typography.bodyMedium)
-                if (x.neededToFit) Tag("needed to fit", color = Stash.colors.negative)
-            }
-            SavedSlots(x.slotsFreed)
+    val recycle = x.recycleGets?.let { gets ->
+        val effect = when {
+            (x.recycleNet ?: 0) > 0 -> ", frees ${x.recycleNet}"
+            (x.recycleNet ?: 0) < 0 -> ", needs ${-(x.recycleNet ?: 0)} more slots"
+            else -> ""
         }
-        FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            StashButton("Sold it", onClick = onSold, kind = ButtonKind.Tonal)
-            if (x.recycleGets != null) StashButton("Recycled it", onClick = onRecycled, kind = ButtonKind.Tonal)
-            StashButton("Always keep", onClick = onKeep, kind = ButtonKind.Ghost)
-        }
+        "Or recycle into ${listQ(gets, s::name)}$effect"
+    }
+    ActionCard(
+        action = PlanAction.SELL,
+        title = "${s.name(x.itemId)} × ${fmt(x.qty)}",
+        slotsFreed = x.slotsFreed,
+        modifier = modifier,
+        inputs = listOf(line(s, x.itemId, x.qty)),
+        eyebrow = "${fmt(x.coinsPerSlot.toInt())} coins per slot",
+        notes = listOfNotNull("Sell for ${fmt(x.coins)} coins", recycle),
+        highlight = if (x.neededToFit) "Needed to get under capacity" else null,
+    ) {
+        StashButton("Sold it", onClick = onSold, kind = ButtonKind.Tonal)
+        if (x.recycleGets != null) StashButton("Recycled it", onClick = onRecycled, kind = ButtonKind.Tonal)
+        StashButton("Always keep", onClick = onKeep, kind = ButtonKind.Ghost)
     }
 }
