@@ -22,7 +22,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions {
-        unitTests.isReturnDefaultValues = true
+        unitTests {
+            isReturnDefaultValues = true
+            // Robolectric tests read the bundled assets/gamedata.json.
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric can't download its Android runtime into a home folder whose path has a space.
+                if (System.getProperty("user.home").contains(' ') && File("C:/Users/Public").isDirectory) {
+                    it.systemProperty("maven.repo.local", "C:/Users/Public/robolectric-m2")
+                }
+            }
+        }
     }
 }
 
@@ -57,4 +67,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }
