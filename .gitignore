@@ -1,22 +1,12 @@
-# Gradle / build
 .gradle/
 build/
-/local.properties
-/captures
-.externalNativeBuild/
-.cxx/
-
-# IDE
-.idea/
-*.iml
-.DS_Store
-
-# Signing: never commit keystores or their passwords
+local.properties
+keystore.properties
 *.jks
 *.keystore
-keystore.properties
+.idea/
+*.iml
+.kotlin/
 signing/
-
-# Python
 __pycache__/
 *.pyc

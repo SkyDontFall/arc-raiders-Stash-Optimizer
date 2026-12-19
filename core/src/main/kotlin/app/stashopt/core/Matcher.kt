@@ -1,0 +1,72 @@
+package app.stashopt.core
+
+/**
+ * Matches ids and names from ARC Tracker, the community data and pasted lists to the
+ * MetaForge item list (the master list). Order: exact id, underscores to hyphens,
+ * normalised name (plural-insensitive), then word overlap of at least 60%.
+ */
+class Matcher(items: Collection<GameItem>) {
+    private val ids = items.associateBy { it.id }
+    private val byName = HashMap<String, String>()
+    private val words: List<Pair<String, Set<String>>>
+
+    init {
+        // Prefer the plain item over variants with the same name (e.g. "wires" over "wires-recipe").
+        for (it in items.sortedWith(compareBy({ it.id.length }, { it.id }))) {
+            byName.putIfAbsent(key(it.n), it.id)
+        }
+        for (it in items.sortedWith(compareBy({ it.id.length }, { it.id }))) {
+            byName.putIfAbsent(key(it.id.replace('-', ' ').replace('_', ' ')), it.id)
+        }
+        words = items.map { it.id to wordSet(it.n) }
+    }
+
+    /** Returns the MetaForge id, or null if nothing matches well enough. */
+    fun match(id: String?, name: String?, manual: Map<String, String> = emptyMap()): String? {
+        val idKey = id?.trim()?.lowercase()
+        if (!idKey.isNullOrEmpty()) {
+            manual[manualKey(idKey)]?.let { if (it in ids) return it }
+            if (idKey in ids) return idKey
+            val hy = idKey.replace('_', '-')
+            if (hy in ids) return hy
+        }
+        if (!name.isNullOrBlank()) manual[manualKey(name)]?.let { if (it in ids) return it }
+        for (cand in listOfNotNull(name, idKey?.replace('_', ' ')?.replace('-', ' '))) {
+            val k = key(cand)
+            if (k.isEmpty()) continue
+            byName[k]?.let { return it }
+        }
+        for (cand in listOfNotNull(name, idKey?.replace('_', ' ')?.replace('-', ' '))) {
+            val w = wordSet(cand)
+            if (w.isEmpty()) continue
+            var best: String? = null
+            var bestScore = 0.0
+            for ((iid, iw) in words) {
+                if (iw.isEmpty()) continue
+                val common = w.intersect(iw).size
+                val score = common.toDouble() / maxOf(w.size, iw.size)
+                if (score > bestScore || (score == bestScore && best != null && iid.length < best.length)) { bestScore = score; best = iid }
+            }
+            if (bestScore >= 0.6) return best
+        }
+        return null
+    }
+
+    companion object {
+        fun norm(s: String): String = s.lowercase().replace("&", "and").replace(Regex("[^a-z0-9]+"), " ").trim()
+
+        private fun singular(w: String): String = when {
+            w.length > 4 && w.endsWith("ies") -> w.dropLast(3) + "y"
+            w.length > 3 && w.endsWith("es") && (w.endsWith("ses") || w.endsWith("xes") || w.endsWith("ches") || w.endsWith("shes")) -> w.dropLast(2)
+            w.length > 3 && w.endsWith("s") && !w.endsWith("ss") -> w.dropLast(1)
+            else -> w
+        }
+
+        /** Lowercase letters and digits only, each word singular. */
+        fun key(s: String): String = norm(s).split(' ').filter { it.isNotEmpty() }.joinToString("") { singular(it) }
+
+        fun wordSet(s: String): Set<String> = norm(s).split(' ').filter { it.isNotEmpty() }.map { singular(it) }.toSet()
+
+        fun manualKey(s: String): String = "k:" + key(s)
+    }
+}

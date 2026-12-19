@@ -2,50 +2,50 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.hilt)
 }
 
-// Release signing reads from keystore.properties (kept out of git). See README.
-val keystorePropsFile = rootProject.file("keystore.properties")
-val keystoreProps = Properties().apply {
-    if (keystorePropsFile.exists()) keystorePropsFile.inputStream().use { load(it) }
+// Signing details come from keystore.properties (git-ignored) or environment variables,
+// never from this file (security review finding 10).
+val signingProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
 }
+fun signingValue(key: String, env: String): String? = signingProps.getProperty(key) ?: System.getenv(env)
 
 android {
-    namespace = "com.stashoptimizer"
-    compileSdk {
-        version = release(37) { minorApiLevel = 2 }
-    }
+    namespace = "app.stashopt"
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.stashoptimizer"
+        applicationId = "app.stashopt"
         minSdk = 26
-        targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        targetSdk = 36
+        versionCode = 4
+        versionName = "1.3.0"
     }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
-            create("release") {
-                storeFile = file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+        create("release") {
+            val path = signingValue("storeFile", "STASHOPT_STORE_FILE")
+            if (path != null) {
+                storeFile = file(path)
+                storePassword = signingValue("storePassword", "STASHOPT_STORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "STASHOPT_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "STASHOPT_KEY_PASSWORD")
             }
         }
     }
 
     buildTypes {
         release {
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            if (keystorePropsFile.exists()) signingConfig = signingConfigs.getByName("release")
+            if (signingValue("storeFile", "STASHOPT_STORE_FILE") != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
@@ -54,59 +54,31 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
-    testOptions {
-        unitTests {
-            isIncludeAndroidResources = true
-            all {
-                // Robolectric can't download its Android runtime into a home folder whose path has a space.
-                if (System.getProperty("user.home").contains(' ') && File("C:/Users/Public").isDirectory) {
-                    it.systemProperty("maven.repo.local", "C:/Users/Public/robolectric-m2")
-                }
-            }
-        }
-    }
+    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
 }
 
-dependencies {
-    implementation(project(":data"))
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
+dependencies {
+    implementation(project(":core"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
-    implementation(libs.androidx.lifecycle.runtime.compose)
-    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
-
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+    implementation(libs.androidx.datastore.preferences)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
-    implementation(libs.compose.ui.graphics)
     implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons)
-    // UI design system: frosted-glass blur
-    implementation(libs.haze)
-    implementation(libs.haze.blur)
-    debugImplementation(libs.compose.ui.tooling)
-    debugImplementation(libs.compose.ui.test.manifest)
-
-    implementation(libs.hilt.android)
-    ksp(libs.hilt.compiler)
-    // Hilt 2.61 bundles a kotlin-metadata reader that stops at Kotlin 2.4; give it one that reads 2.5.
-    ksp(libs.kotlin.metadata.jvm)
-    implementation(libs.androidx.hilt.navigation.compose)
-    implementation(libs.androidx.hilt.work)
-    ksp(libs.androidx.hilt.compiler)
-
-    implementation(libs.glance.appwidget)
-    implementation(libs.glance.material3)
-
-    testImplementation(libs.junit)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.androidx.test.core)
-    testImplementation(platform(libs.compose.bom))
-    testImplementation(libs.compose.ui.test.junit4)
-    androidTestImplementation(platform(libs.compose.bom))
-    androidTestImplementation(libs.compose.ui.test.junit4)
-    androidTestImplementation(libs.androidx.test.junit)
-    androidTestImplementation(libs.androidx.test.espresso)
+    implementation(libs.tink.android)
+    implementation(libs.okhttp)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.kotlinx.coroutines.android)
 }

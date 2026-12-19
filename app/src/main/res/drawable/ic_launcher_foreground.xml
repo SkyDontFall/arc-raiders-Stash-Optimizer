@@ -1,19 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Stash Optimizer: a chamfered 3x3 stash grid (one slot freed) over the four-colour signal stripe. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#2AA59A" android:pathData="M35.04,26.00h9.21v9.21l-3.79,3.79h-9.21v-9.21z" />
-    <path android:fillColor="#2AA59A" android:pathData="M51.29,26.00h9.21v9.21l-3.79,3.79h-9.21v-9.21z" />
-    <path android:fillColor="#2AA59A" android:pathData="M67.54,26.00h9.21v9.21l-3.79,3.79h-9.21v-9.21z" />
-    <path android:fillColor="#E5432D" android:pathData="M35.04,42.25h9.21v9.21l-3.79,3.79h-9.21v-9.21z" />
-    <path android:fillColor="#E5432D" android:pathData="M51.29,42.25h9.21v9.21l-3.79,3.79h-9.21v-9.21z" />
-    <path android:fillColor="#3B78DC" android:pathData="M67.54,42.25h9.21v9.21l-3.79,3.79h-9.21v-9.21z" />
-    <path android:fillColor="#F2C230" android:pathData="M35.04,58.50h9.21v9.21l-3.79,3.79h-9.21v-9.21z" />
-    <path android:strokeColor="#5BC27A" android:strokeAlpha="1" android:strokeWidth="1.5" android:fillColor="#5BC27A" android:fillAlpha="0.22" android:pathData="M51.56,59.31h8.12v8.12l-3.25,3.25h-8.12v-8.12z" />
-    <path android:strokeColor="#F1EFE8" android:strokeAlpha="0.35" android:strokeWidth="1.5" android:fillColor="#F1EFE8" android:fillAlpha="0.08" android:pathData="M67.81,59.31h8.12v8.12l-3.25,3.25h-8.12v-8.12z" />
-    <path android:fillColor="#E5432D" android:pathData="M39.38,76.92h6.50l-3.25,6.50h-6.50z" />
-    <path android:fillColor="#F39A1E" android:pathData="M48.04,76.92h6.50l-3.25,6.50h-6.50z" />
-    <path android:fillColor="#F2C230" android:pathData="M56.71,76.92h6.50l-3.25,6.50h-6.50z" />
-    <path android:fillColor="#2AA59A" android:pathData="M65.37,76.92h6.50l-3.25,6.50h-6.50z" />
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFE8B33A" android:pathData="M34,34h12v12h-12z M48,34h12v12h-12z M62,34h12v12h-12z M34,48h12v12h-12z M48,48h12v12h-12z M34,62h12v12h-12z" />
+    <path android:fillColor="#FF5FC9A8" android:pathData="M62,48h12v12h-12z M48,62h12v12h-12z M62,62h12v12h-12z" />
 </vector>
