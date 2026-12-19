@@ -17,6 +17,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.stashoptimizer.ui.components.GlassHost
 import com.stashoptimizer.ui.components.StashNavBar
+import com.stashoptimizer.ui.components.StashSnackbar
 import com.stashoptimizer.ui.components.glassSource
 import com.stashoptimizer.ui.components.hudBackground
 import com.stashoptimizer.ui.navigation.Routes
@@ -59,7 +60,7 @@ fun AppScaffold(
                     StashNavBar(selected = selected, onSelect = { nav.navigateTopLevel(it.route) })
                 }
             },
-            snackbarHost = { SnackbarHost(snackbar) },
+            snackbarHost = { SnackbarHost(snackbar) { StashSnackbar(it) } },
         ) { padding ->
             StashNavHost(
                 nav = nav,

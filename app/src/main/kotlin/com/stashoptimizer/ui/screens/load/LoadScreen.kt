@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -58,6 +57,7 @@ import com.stashoptimizer.ui.components.SectionHeader
 import com.stashoptimizer.ui.components.StashButton
 import com.stashoptimizer.ui.components.StashIconButton
 import com.stashoptimizer.ui.components.StashTopBar
+import com.stashoptimizer.ui.components.SyncPanel
 import com.stashoptimizer.ui.navigation.TopLevelRoute
 import com.stashoptimizer.ui.theme.Stash
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -226,7 +226,12 @@ fun LoadScreen(
                         Warning("Add your ARC Tracker keys in Settings first.")
                         StashButton("Open Settings", onClick = onOpenSettings, kind = ButtonKind.Tonal)
                     } else {
-                        StashButton("Sync from ARC Tracker", onClick = viewModel::syncNow, icon = Icons.Outlined.CloudSync, loading = busy, enabled = !busy, modifier = Modifier.fillMaxWidth())
+                        SyncPanel(
+                            minutesAgo = settings.readFromGameAt?.let { (System.currentTimeMillis() - it) / 60_000 },
+                            syncing = busy,
+                            onSync = viewModel::syncNow,
+                            enabled = !busy,
+                        )
                     }
                     syncError?.let { Warning(it) }
                     settings.lastSyncError?.let { if (syncError == null) Muted("Last background sync: $it") }

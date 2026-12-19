@@ -164,14 +164,16 @@ class ArcSyncRepository @Inject constructor(
         }
     }
 
+    data class KeyTest(val ok: Boolean, val message: String)
+
     /** The Test button: one small stash request with the saved keys. */
-    suspend fun testKeys(): String {
-        val keys = keyStore.keys() ?: return ArcError.MissingKeys.message
+    suspend fun testKeys(): KeyTest {
+        val keys = keyStore.keys() ?: return KeyTest(false, ArcError.MissingKeys.message)
         return when (val r = client.stashPage(keys, page = 1, perPage = 1)) {
-            is ArcResult.Ok -> "Both keys work. ARC Tracker can read your stash."
+            is ArcResult.Ok -> KeyTest(true, "Both keys work. ARC Tracker can read your stash.")
             is ArcResult.Failed -> when (r.error) {
-                is ArcError.NoData -> "Your keys work, but ARC Tracker has no stash for you yet. Open the ARC Tracker app so it can read your stash."
-                else -> r.error.message
+                is ArcError.NoData -> KeyTest(true, "Your keys work, but ARC Tracker has no stash for you yet. Open the ARC Tracker app so it can read your stash.")
+                else -> KeyTest(false, r.error.message)
             }
         }
     }
