@@ -53,7 +53,8 @@ class ArcSyncRepository @Inject constructor(
         return fetch(keys, catalog)
     }
 
-    private suspend fun fetch(keys: ArcKeys, catalog: GameCatalog): ArcResult<SyncReview> {
+    // Internal so tests can run the whole pipeline without the Android Keystore.
+    internal suspend fun fetch(keys: ArcKeys, catalog: GameCatalog): ArcResult<SyncReview> {
         val entries = ArrayList<com.stashoptimizer.core.arc.ArcStashEntry>()
         var capacity: Int? = null
         var readAt: Long? = null

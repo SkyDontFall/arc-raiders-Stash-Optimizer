@@ -55,6 +55,17 @@ android {
     buildFeatures {
         compose = true
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric can't download its Android runtime into a home folder whose path has a space.
+                if (System.getProperty("user.home").contains(' ') && File("C:/Users/Public").isDirectory) {
+                    it.systemProperty("maven.repo.local", "C:/Users/Public/robolectric-m2")
+                }
+            }
+        }
+    }
 }
 
 dependencies {
@@ -90,6 +101,10 @@ dependencies {
     implementation(libs.glance.material3)
 
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.junit)
