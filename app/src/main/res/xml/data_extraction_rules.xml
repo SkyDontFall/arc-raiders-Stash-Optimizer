@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ARC Tracker keys are never backed up or transferred: the Keystore master key cannot leave this phone anyway. -->
+<!-- Android 12+: keep the encrypted keys AND Tink's keyset out of cloud backup and
+     device transfer (security review finding 3). Stash data may be backed up. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="sharedpref" path="stashopt_tink_keyset.xml" />
         <exclude domain="file" path="datastore/secure_keys.preferences_pb" />
-        <exclude domain="sharedpref" path="stash_keyset_prefs.xml" />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="sharedpref" path="stashopt_tink_keyset.xml" />
         <exclude domain="file" path="datastore/secure_keys.preferences_pb" />
-        <exclude domain="sharedpref" path="stash_keyset_prefs.xml" />
     </device-transfer>
 </data-extraction-rules>

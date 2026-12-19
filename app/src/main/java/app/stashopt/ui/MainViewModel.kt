@@ -1,0 +1,319 @@
+package app.stashopt.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.glance.appwidget.updateAll
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.stashopt.core.*
+import app.stashopt.data.Repository
+import app.stashopt.data.ReviewRow
+import app.stashopt.net.Errors
+import app.stashopt.repo
+import app.stashopt.security.KeyInfo
+import app.stashopt.security.KeyKind
+import app.stashopt.security.KeyVault
+import app.stashopt.widget.StashWidget
+import app.stashopt.work.Jobs
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+
+data class Msg(val text: String, val undo: Boolean = false)
+
+data class Review(val source: String, val rows: List<ReviewRow>, val capacity: Int?) {
+    val unmatched get() = rows.count { it.matched == null }
+}
+
+data class Computed(val plan: Plan, val grid: List<Optimizer.Cell>)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MainViewModel(app: Application) : AndroidViewModel(app) {
+    private val repo: Repository = app.repo
+    private val vault: KeyVault get() = repo.vault
+
+    val data: StateFlow<GameData?> = repo.data
+    val state: StateFlow<AppState> = repo.state
+
+    val computed: StateFlow<Computed?> = combine(repo.data, repo.state) { d, s -> d to s }
+        .mapLatest { (d, s) ->
+            if (d == null) null else withContext(Dispatchers.Default) {
+                val o = Optimizer(d); val p = o.plan(s); Computed(p, o.grid(s, p))
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _msgs = MutableSharedFlow<Msg>(extraBufferCapacity = 8)
+    val msgs: SharedFlow<Msg> = _msgs
+
+    val keys = MutableStateFlow<Map<KeyKind, KeyInfo>>(emptyMap())
+    val keyTest = MutableStateFlow<Map<KeyKind, String>>(emptyMap())
+    val busy = MutableStateFlow<String?>(null)
+    /** A note from the last attempt to read workshop levels from ARC Tracker (null = fine or not tried). */
+    val hideoutNote = MutableStateFlow<String?>(null)
+    val review = MutableStateFlow<Review?>(null)
+    val restorePreview = MutableStateFlow<Backup.Result.Ok?>(null)
+    val keysWereReset = MutableStateFlow(false)
+    val debugRaw = MutableStateFlow<Map<String, String>>(emptyMap())
+    private var lastStashRaw = ""
+
+    init {
+        viewModelScope.launch {
+            repo.ensureLoaded()
+            refreshKeyInfo()
+        }
+    }
+
+    fun refreshKeyInfo() = viewModelScope.launch {
+        keys.value = KeyKind.entries.associateWith { vault.info(it) }
+        if (vault.wasReset) keysWereReset.value = true
+    }
+
+    private fun say(t: String, undo: Boolean = false) { _msgs.tryEmit(Msg(t, undo)) }
+
+    private fun change(msg: String? = null, record: Boolean = true, fn: (AppState) -> AppState) = viewModelScope.launch {
+        repo.update(record, fn)
+        if (msg != null) say(msg, undo = record)
+        try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {}
+    }
+
+    fun undo() = viewModelScope.launch { if (repo.undo()) say("Undone") else say("Nothing to undo") }
+
+    // ---- Stash ----
+    fun setQty(id: String, q: Int) = change { s -> s.copy(inv = s.inv + (id to Limits.qty(q))) }
+    fun delta(id: String, d: Int) = change { s -> s.copy(inv = s.inv + (id to Limits.qty((s.inv[id] ?: 0) + d))) }
+    fun setKeep(id: String, q: Int) = change { s -> s.copy(keep = if (q > 0) s.keep + (id to Limits.qty(q)) else s.keep - id) }
+    fun addItem(id: String) = change("Added") { s -> s.copy(inv = s.inv + (id to Limits.qty((s.inv[id] ?: 0) + 1))) }
+    fun removeItem(id: String) = change("Removed", true) { s -> s.copy(inv = s.inv - id) }
+    fun clearStash() = change("Stash list emptied") { s -> s.copy(inv = emptyMap()) }
+    fun example() = change("Loaded an example stash") { s ->
+        val d = data.value ?: return@change s
+        val m = Matcher(d.items)
+        val ex = mapOf("metal_parts" to 187, "plastic_parts" to 94, "rubber_parts" to 112, "fabric" to 73, "chemicals" to 88, "wires" to 41,
+            "electrical_components" to 24, "mechanical_components" to 19, "steel_spring" to 21, "duct_tape" to 17, "arc_alloy" to 23, "oil" to 19,
+            "simple_gun_parts" to 16, "battery" to 18, "durable_cloth" to 16, "bandage" to 12, "light_ammo" to 320, "medium_ammo" to 185,
+            "heavy_ammo" to 90, "rubber_duck" to 3, "film_reel" to 2, "lemon" to 16, "apricot" to 14, "rusted_tools" to 4, "cat_bed" to 2)
+        s.copy(inv = ex.mapNotNull { (k, v) -> m.match(k, null)?.let { it to v } }.toMap())
+    }
+
+    // ---- Plan actions ----
+    fun didCraft() { val p = computed.value?.plan ?: return
+        change("Stash updated with your crafts") { s ->
+            val inv = HashMap(s.inv)
+            for (c in p.crafts) {
+                for ((i, q) in c.uses) inv[i] = ((inv[i] ?: 0) - q).coerceAtLeast(0)
+                inv[c.id] = Limits.qty((inv[c.id] ?: 0).toLong() + c.makes)
+            }
+            s.copy(inv = inv.filterValues { it > 0 })
+        }
+    }
+    fun didMove() { val p = computed.value?.plan ?: return
+        change("Moved to your outpost") { s ->
+            val inv = HashMap(s.inv); val out = HashMap(s.out)
+            for ((id, q) in p.moves) { inv[id] = ((inv[id] ?: 0) - q).coerceAtLeast(0); out[id] = Limits.qty((out[id] ?: 0).toLong() + q) }
+            s.copy(inv = inv.filterValues { it > 0 }, out = out)
+        }
+    }
+    fun sold(id: String, q: Int) = change("Marked as sold") { s -> s.copy(inv = s.inv + (id to ((s.inv[id] ?: 0) - q).coerceAtLeast(0))) }
+    fun handedIn(id: String, q: Int) = change("Marked as handed in") { s -> s.copy(inv = s.inv + (id to ((s.inv[id] ?: 0) - q).coerceAtLeast(0))) }
+    fun recycled(id: String, q: Int) = change("Marked as recycled") { s ->
+        val it = data.value?.byId?.get(id)
+        val inv = HashMap(s.inv); inv[id] = ((inv[id] ?: 0) - q).coerceAtLeast(0)
+        it?.ry?.forEach { (i, qq) -> inv[i] = Limits.qty((inv[i] ?: 0).toLong() + qq.toLong() * q) }
+        s.copy(inv = inv.filterValues { v -> v > 0 })
+    }
+    fun never(id: String) = change("Won't suggest that again") { s -> s.copy(never = s.never + id) }
+    fun unnever(id: String) = change { s -> s.copy(never = s.never - id) }
+    fun keepAll(id: String) = change("Always keeping these") { s -> s.copy(keep = s.keep + (id to (s.inv[id] ?: 0))) }
+
+    // ---- Goals ----
+    fun toggleGoal(id: String) = change { s -> s.copy(goals = if (id in s.goals) s.goals - id else s.goals + id) }
+    fun toggleDone(id: String) = change { s -> s.copy(done = if (id in s.done) s.done - id else s.done + id) }
+
+    // ---- Storage ----
+    fun setSlots(n: Int) = change { s -> s.copy(slots = Limits.slots(n)) }
+    fun setBench(b: String, level: Int?) = change { s -> s.copy(bench = if (level == null) s.bench - b else s.bench + (b to level)) }
+
+    /** Sets a station's level and marks its upgrades up to that level as done (and later ones as not done). */
+    fun setStationLevel(st: String, level: Int?) = change { s ->
+        val ups = data.value?.goals?.filter { it.st == st } ?: emptyList()
+        val done = if (level == null) s.done else s.done - ups.filter { it.lv > level }.map { it.id }.toSet() + ups.filter { it.lv in 1..level }.map { it.id }
+        val goals = if (level == null) s.goals else s.goals - ups.filter { it.lv <= level }.map { it.id }.toSet()
+        s.copy(bench = if (level == null) s.bench - st else s.bench + (st to level), done = done, goals = goals)
+    }
+
+    fun readHideoutLevels() = viewModelScope.launch {
+        busy.value = "Reading your workshop levels from ARC Tracker…"
+        val note = repo.syncHideout()
+        hideoutNote.value = note
+        say(note ?: "Workshop levels updated from ARC Tracker")
+        busy.value = null
+    }
+    fun setGear(on: Boolean) = change { s -> s.copy(gear = on) }
+    fun saveFurniture(f: Furniture) = change("Furniture saved") { s ->
+        val i = s.furn.indexOfFirst { it.uid == f.uid }
+        s.copy(furn = if (i >= 0) s.furn.toMutableList().also { it[i] = f } else s.furn + f)
+    }
+    fun removeFurniture(uid: String) = change("Furniture removed") { s -> s.copy(furn = s.furn.filter { it.uid != uid }) }
+    fun unstore(id: String) = change("Back in your stash") { s ->
+        val q = s.out[id] ?: 0
+        s.copy(out = s.out - id, inv = s.inv + (id to Limits.qty((s.inv[id] ?: 0).toLong() + q)))
+    }
+
+    // ---- Load ----
+    fun sync() = viewModelScope.launch {
+        busy.value = "Loading your stash from ARC Tracker…"
+        try {
+            val r = repo.fetchStash()
+            lastStashRaw = r.raw
+            review.value = Review("ARC Tracker", r.rows, r.capacity)
+            setConn(true, "Connected: ${r.rows.size} item types found in your stash.")
+            hideoutNote.value = repo.syncHideout()
+        } catch (e: Exception) {
+            val m = Errors.arcTracker(e); say(m)
+            if (e is app.stashopt.net.HttpFailure && e.code in listOf(401, 403, 404)) setConn(e.code == 404, m)
+        }
+        busy.value = null
+    }
+    fun checkPaste(text: String) {
+        val lines = PasteParser.parse(text)
+        if (lines.isEmpty()) { say("No items found. Use lines like \"Metal Parts 87\"."); return }
+        review.value = Review("your list", repo.reviewRows(lines.map { (it.id to it.name) to it.qty }), null)
+    }
+    fun pickMatch(key: String, id: String) {
+        val r = review.value ?: return
+        review.value = r.copy(rows = r.rows.map { if (it.key == key) it.copy(matched = id) else it })
+        viewModelScope.launch { repo.rememberMatch(key, id) }
+    }
+    fun applyReview(replace: Boolean) {
+        val r = review.value ?: return
+        viewModelScope.launch {
+            repo.applyRows(r.rows, replace, r.capacity, fromSync = r.source == "ARC Tracker")
+            review.value = null
+            say(if (replace) "Stash replaced" else "Added to your stash", undo = true)
+            try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {}
+        }
+    }
+    fun cancelReview() { review.value = null }
+
+    // ---- Settings ----
+    /** Result of saving a key: an error, or where it went and an optional note (e.g. it was in the wrong box). */
+    data class KeySaved(val error: String? = null, val savedAs: KeyKind? = null, val note: String? = null)
+
+    fun submitKey(intended: KeyKind, raw: String): KeySaved {
+        return when (val c = KeyVault.clean(intended, raw)) {
+            is KeyVault.Companion.Cleaned.Bad -> KeySaved(error = c.why)
+            is KeyVault.Companion.Cleaned.Ok -> {
+                viewModelScope.launch {
+                    vault.set(c.kind, c.value)
+                    keysWereReset.value = false
+                    clearClipboard()
+                    refreshKeyInfo()
+                    keyTest.value = keyTest.value - c.kind
+                    if (c.kind != KeyKind.METAFORGE) setConn(null, "")
+                }
+                KeySaved(savedAs = c.kind, note = if (c.swapped) "That was your ${c.kind.label}, so it was saved there instead." else null)
+            }
+        }
+    }
+
+    fun saveKey(kind: KeyKind, value: String): String? {
+        val r = submitKey(kind, value)
+        if (r.error == null) say(r.note ?: "${(r.savedAs ?: kind).label} saved")
+        return r.error
+    }
+
+    /** Reads the clipboard only when the user taps Paste. */
+    fun clipboardText(): String? {
+        val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java) ?: return null
+        val clip = cm.primaryClip ?: return null
+        if (clip.itemCount == 0) return null
+        return clip.getItemAt(0).coerceToText(getApplication()).toString().take(400)
+    }
+
+    /** After a key is saved, don't leave it on the clipboard. */
+    private fun clearClipboard() {
+        val cm = getApplication<Application>().getSystemService(android.content.ClipboardManager::class.java) ?: return
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 28) cm.clearPrimaryClip()
+            else cm.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+        } catch (_: Exception) {}
+    }
+
+    fun clearKey(kind: KeyKind) = viewModelScope.launch { vault.clear(kind); refreshKeyInfo(); if (kind != KeyKind.METAFORGE) setConn(null, ""); say("${kind.label} removed") }
+
+    fun testKey(kind: KeyKind) = if (kind == KeyKind.METAFORGE) viewModelScope.launch {
+        keyTest.value = keyTest.value + (kind to "Testing…")
+        keyTest.value = keyTest.value + (kind to withContext(Dispatchers.IO) { repo.metaForge.test() })
+    } else testArc()
+
+    // ---- ARC Tracker connection status (no key material stored here) ----
+    data class Conn(val ok: Boolean?, val at: Long, val msg: String, val testing: Boolean = false)
+    private val uiPrefs = app.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    val conn = MutableStateFlow(Conn(
+        if (uiPrefs.contains("conn_ok")) uiPrefs.getBoolean("conn_ok", false) else null,
+        uiPrefs.getLong("conn_at", 0), uiPrefs.getString("conn_msg", "") ?: "",
+    ))
+    private fun setConn(ok: Boolean?, msg: String) {
+        val now = System.currentTimeMillis()
+        conn.value = Conn(ok, if (ok == null) 0 else now, msg)
+        uiPrefs.edit().apply { if (ok == null) remove("conn_ok") else putBoolean("conn_ok", ok); putLong("conn_at", if (ok == null) 0 else now); putString("conn_msg", msg) }.apply()
+    }
+
+    fun testArc() = viewModelScope.launch {
+        conn.value = conn.value.copy(testing = true)
+        val (ok, msg) = withContext(Dispatchers.IO) { repo.arcTracker.test() }
+        setConn(ok, msg)
+    }
+
+    fun refreshData() = viewModelScope.launch {
+        busy.value = "Refreshing game data from MetaForge…"
+        try {
+            when (val r = repo.refreshGameData { busy.value = it }) {
+                is Repository.RefreshResult.Ok -> say("Game data updated: ${r.items} items, ${r.goals} goals" + (if (r.dropped > 0) " (${r.dropped} bad records skipped)" else "") +
+                    if (r.workshopLive) ". Workshop costs are from ARC Tracker today." else ". Workshop costs are the copy that came with the app.")
+                is Repository.RefreshResult.Kept -> say(r.why)
+            }
+        } catch (e: Exception) { say("Couldn't refresh, so the app kept the game data it had. " + Errors.plain(e)) }
+        busy.value = null
+    }
+    fun setBgSync(on: Boolean, unmetered: Boolean) {
+        change(record = false) { s -> s.copy(bgSync = on, bgUnmetered = unmetered) }
+        Jobs.setBackgroundSync(getApplication(), on, unmetered)
+    }
+    fun exportBackup(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        try {
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(repo.exportBackup().toByteArray()) }
+            say("Backup saved (your keys are not in it)")
+        } catch (e: Exception) { say("Couldn't save the backup there.") }
+    }
+    fun readBackup(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        try {
+            val cr = getApplication<Application>().contentResolver
+            val bytes = cr.openInputStream(uri)?.use { inp ->
+                val buf = java.io.ByteArrayOutputStream(); val b = ByteArray(16384); var total = 0L
+                while (true) { val n = inp.read(b); if (n < 0) break; total += n; if (total > Limits.MAX_BACKUP_BYTES) throw IllegalStateException("big"); buf.write(b, 0, n) }
+                buf.toByteArray()
+            } ?: throw IllegalStateException()
+            when (val r = repo.readBackup(String(bytes, Charsets.UTF_8))) {
+                is Backup.Result.Ok -> restorePreview.value = r
+                is Backup.Result.Bad -> say(r.why)
+            }
+        } catch (e: IllegalStateException) { say("That file is too big to be a backup from this app.")
+        } catch (e: Exception) { say("Couldn't read that file.") }
+    }
+    fun confirmRestore() { val r = restorePreview.value ?: return
+        viewModelScope.launch {
+            repo.restore(r.state); restorePreview.value = null; say("Backup restored", undo = true)
+            Jobs.setBackgroundSync(getApplication(), r.state.bgSync, r.state.bgUnmetered)
+        }
+    }
+    fun cancelRestore() { restorePreview.value = null }
+    fun ackKeysReset() { vault.acknowledgeReset(); keysWereReset.value = false }
+
+    // ---- Debug (only reachable in debug builds) ----
+    fun loadDebug() = viewModelScope.launch {
+        val out = LinkedHashMap<String, String>()
+        for (p in listOf("items", "quests")) out["MetaForge $p (first record)"] = try { withContext(Dispatchers.IO) { repo.metaForge.rawSample(p) }.take(6000) } catch (e: Exception) { Errors.plain(e) }
+        out["ARC Tracker stash (first page, from the last sync)"] = lastStashRaw.ifEmpty { "Sync once on the Load screen to see it." }.take(6000)
+        debugRaw.value = out
+    }
+}

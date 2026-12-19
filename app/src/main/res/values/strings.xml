@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Stash Optimizer</string>
-    <string name="widget_description">Stash slots used, what the plan frees, and when you last synced</string>
+    <string name="widget_name">Stash slots</string>
+    <string name="widget_desc">Stash slots used, and how many the plan would free</string>
 </resources>
