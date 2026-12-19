@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Mirrors ui/theme/Color.kt for places Compose can't reach (window, splash, widget). -->
+    <color name="ic_launcher_background">#15181C</color>
+    <color name="stash_ink_900">#111316</color>
+    <color name="stash_ink_800">#1A1E23</color>
+    <color name="stash_paper">#F1EFE8</color>
+    <color name="stash_ember">#F39A1E</color>
+</resources>
