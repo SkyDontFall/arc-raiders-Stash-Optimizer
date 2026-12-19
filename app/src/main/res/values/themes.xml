@@ -1,14 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Window theme. Compose draws everything; this only sets the dark window behind it so
-         launch and screen changes never flash white. The splash shows the launcher icon. -->
+<resources>
     <style name="Theme.StashOptimizer" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/stash_ink_900</item>
-        <item name="android:colorBackground">@color/stash_ink_900</item>
-        <item name="android:colorAccent">@color/stash_ember</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/stash_ink_900</item>
+        <item name="android:windowBackground">#FF121212</item>
+        <item name="android:statusBarColor">#FF121212</item>
+        <item name="android:navigationBarColor">#FF121212</item>
     </style>
 </resources>

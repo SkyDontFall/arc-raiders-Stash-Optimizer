@@ -1,18 +1,18 @@
 # kotlinx.serialization
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.**
--keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
--keepclasseswithmembers class **$$serializer { *; }
--keep,includedescriptorclasses class com.stashoptimizer.**$$serializer { *; }
--keepclassmembers class com.stashoptimizer.** {
+-keepclassmembers @kotlinx.serialization.Serializable class ** {
     *** Companion;
     kotlinx.serialization.KSerializer serializer(...);
 }
-# Retrofit interfaces
--keep,allowobfuscation,allowshrinking interface retrofit2.Call
--keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
--if interface * { @retrofit2.http.* <methods>; }
--keep,allowobfuscation interface <1>
+-keepclasseswithmembers class ** { kotlinx.serialization.KSerializer serializer(...); }
 # Tink
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
+-dontwarn com.google.api.client.**
+-dontwarn org.joda.time.**
+# OkHttp
+-dontwarn okhttp3.internal.platform.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

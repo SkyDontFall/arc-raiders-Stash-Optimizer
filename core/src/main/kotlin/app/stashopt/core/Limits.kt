@@ -1,0 +1,76 @@
+package app.stashopt.core
+
+/**
+ * Hard limits for every value that comes from outside the app (MetaForge, ARC Tracker,
+ * the community data, pasted lists, backup files, number fields). See security review
+ * findings 1, 4 and 5.
+ */
+object Limits {
+    const val MAX_QTY = 99_999
+    const val MAX_SLOTS = 999
+    const val MIN_SLOTS = 1
+    const val DEFAULT_SLOTS = 160
+    const val MAX_STACK = 10_000
+    const val MAX_VALUE = 10_000_000L
+    const val MAX_NAME = 120
+    const val MAX_BENCH_LEVEL = 9
+    const val MAX_RESPONSE_BYTES = 20L * 1024 * 1024
+    const val MAX_BACKUP_BYTES = 5L * 1024 * 1024
+    const val MAX_FURNITURE = 200
+    const val MAX_FURNITURE_SLOTS = 999
+    private val ID = Regex("^[a-z0-9_-]{1,80}$")
+
+    fun qty(n: Number?): Int = clampLong(n?.toDouble(), 0, MAX_QTY.toLong()).toInt()
+    fun qty(s: String?): Int = qty(s?.trim()?.toDoubleOrNull())
+    fun slots(n: Number?): Int {
+        val d = n?.toDouble()
+        if (d == null || !d.isFinite()) return DEFAULT_SLOTS
+        return clampLong(d, MIN_SLOTS.toLong(), MAX_SLOTS.toLong()).toInt()
+    }
+    fun stack(n: Number?): Int = clampLong(n?.toDouble(), 1, MAX_STACK.toLong()).toInt().coerceAtLeast(1)
+    fun value(n: Number?): Long = clampLong(n?.toDouble(), 0, MAX_VALUE)
+    fun validId(id: String?): Boolean = id != null && ID.matches(id)
+    fun name(s: String?): String = (s ?: "").replace(Regex("[\\p{Cc}\\p{Cf}]"), " ").trim().take(MAX_NAME)
+
+    /** Whole number in [lo, hi]; NaN, infinity and null become lo. Fractions round down. */
+    private fun clampLong(d: Double?, lo: Long, hi: Long): Long {
+        if (d == null || !d.isFinite()) return lo
+        val f = kotlin.math.floor(d)
+        return when {
+            f < lo -> lo
+            f > hi -> hi
+            else -> f.toLong()
+        }
+    }
+}
+
+/** Cleans a whole AppState: used after restore, after load, and before every save. */
+object StateSanitizer {
+    fun clean(s: AppState, data: GameData?): AppState {
+        fun known(id: String) = Limits.validId(id) && (data == null || data.byId.containsKey(id))
+        fun qmap(m: Map<String, Int>) = m.entries.asSequence()
+            .filter { known(it.key) }
+            .mapNotNull { (k, v) -> Limits.qty(v).takeIf { it > 0 }?.let { k to it } }
+            .take(5000).toMap()
+        return s.copy(
+            inv = qmap(s.inv),
+            out = qmap(s.out),
+            keep = qmap(s.keep),
+            never = s.never.filter { known(it) }.take(5000).toSet(),
+            goals = s.goals.filter { Limits.validId(it) }.take(5000).toSet(),
+            done = s.done.filter { Limits.validId(it) }.take(5000).toSet(),
+            slots = Limits.slots(s.slots),
+            furn = s.furn.take(Limits.MAX_FURNITURE).map {
+                it.copy(
+                    uid = Limits.name(it.uid).ifEmpty { "f" }.take(40),
+                    name = Limits.name(it.name).ifEmpty { "Furniture" },
+                    slots = it.slots.coerceIn(1, Limits.MAX_FURNITURE_SLOTS),
+                )
+            },
+            bench = s.bench.filter { Limits.validId(it.key) && it.value in 0..Limits.MAX_BENCH_LEVEL },
+            manualMatches = s.manualMatches.entries.filter { Limits.validId(it.value) && it.key.length <= 200 }
+                .take(2000).associate { it.key to it.value },
+            lastSync = s.lastSync.coerceAtLeast(0),
+        )
+    }
+}
