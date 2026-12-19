@@ -2,16 +2,16 @@ package com.stashoptimizer.data.gamedata
 
 import android.content.Context
 import androidx.room.withTransaction
-import com.stashoptimizer.core.arc.ArcParsing
 import com.stashoptimizer.core.gamedata.GameData
+import com.stashoptimizer.core.gamedata.GameDataBuilder
+import com.stashoptimizer.core.gamedata.GameDataSources
 import com.stashoptimizer.core.gamedata.ItemDto
 import com.stashoptimizer.core.gamedata.LevelDto
 import com.stashoptimizer.core.gamedata.ModuleDto
 import com.stashoptimizer.core.gamedata.PhaseDto
 import com.stashoptimizer.core.gamedata.ProjectDto
 import com.stashoptimizer.core.gamedata.QuestDto
-import com.stashoptimizer.data.arc.ArcResult
-import com.stashoptimizer.data.arc.ArcTrackerClient
+import com.stashoptimizer.core.model.IdMigration
 import com.stashoptimizer.data.db.BenchNameEntity
 import com.stashoptimizer.data.db.GameDataMetaEntity
 import com.stashoptimizer.data.db.ItemEntity
@@ -24,6 +24,7 @@ import com.stashoptimizer.data.db.StashDatabase
 import com.stashoptimizer.data.db.WorkshopLevelCostEntity
 import com.stashoptimizer.data.db.WorkshopModuleEntity
 import com.stashoptimizer.data.prefs.AppPrefs
+import com.stashoptimizer.data.state.StateRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -35,34 +36,32 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 import java.net.UnknownHostException
 import javax.inject.Inject
 import javax.inject.Singleton
 
 sealed class RefreshResult {
-    data class Updated(val items: Int, val filledFromArcTracker: Int) : RefreshResult()
+    data class Updated(val items: Int, val quests: Int) : RefreshResult()
     data object AlreadyCurrent : RefreshResult()
     data class Failed(val message: String) : RefreshResult()
 }
 
 /**
- * Game data: imported from the bundled assets/gamedata.json on first launch (so the app works offline at once),
- * refreshed from GitHub on demand and weekly.
+ * Game data. MetaForge supplies items, recipes, recycling and quests; the community repository on GitHub supplies
+ * workshop and project costs. A snapshot of both ships in assets/gamedata-sources.json, imported on first launch so
+ * the app works offline at once; the Refresh button and a weekly job download fresh copies.
  */
 @Singleton
 class GameDataRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val db: StashDatabase,
-    private val github: GitHubGameData,
-    private val arc: ArcTrackerClient,
+    private val metaForge: MetaForgeClient,
+    private val community: CommunityGameData,
+    private val state: StateRepository,
     private val prefs: AppPrefs,
 ) {
     private val dao = db.gameData()
-    private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
     private val _catalog = MutableStateFlow<GameCatalog?>(null)
     val catalogFlow: StateFlow<GameCatalog?> = _catalog.asStateFlow()
@@ -73,89 +72,88 @@ class GameDataRepository @Inject constructor(
 
     suspend fun catalog(): GameCatalog = _catalog.value ?: run { ensureLoaded(); _catalog.filterNotNull().first() }
 
-    /** Loads game data into memory, importing the bundled copy if the database has none. */
-    suspend fun ensureLoaded() = mutex.withLock {
-        if (_catalog.value != null) return@withLock
-        val meta = dao.meta()
-        if (meta == null) {
-            val bundled = readBundled()
-            save(bundled, fromBundle = true)
-        } else {
-            _catalog.value = loadFromDb(meta)
+    /**
+     * Loads game data into memory. Imports the bundled copy when the database has none, or still holds game data
+     * from before MetaForge (whose item ids differ); saved data is then moved over to the new ids.
+     */
+    suspend fun ensureLoaded() {
+        val imported = mutex.withLock {
+            if (_catalog.value != null) return@withLock false
+            val meta = dao.meta()
+            if (meta == null || meta.source != GameDataBuilder.SOURCE) {
+                save(readBundled(), fromBundle = true)
+                true
+            } else {
+                _catalog.value = loadFromDb(meta)
+                false
+            }
         }
+        if (imported) remapUserIds()
     }
 
-    private suspend fun readBundled(): GameData = withContext(Dispatchers.IO) {
-        context.assets.open(BUNDLED).bufferedReader().use { json.decodeFromString<GameData>(it.readText()) }
+    private suspend fun readBundled(): GameData = withContext(Dispatchers.Default) {
+        val text = withContext(Dispatchers.IO) { context.assets.open(BUNDLED).bufferedReader().use { it.readText() } }
+        GameDataBuilder.build(GameDataSources.parseBundle(text)).data
+    }
+
+    /** Downloads fresh game data from MetaForge and the community repository. */
+    suspend fun refresh(): RefreshResult {
+        val result = mutex.withLock { download() }
+        if (result is RefreshResult.Updated) remapUserIds()
+        return result
+    }
+
+    private suspend fun download(): RefreshResult = try {
+        _progress.value = "Downloading items from MetaForge…"
+        val items = metaForge.items { done, total -> _progress.value = "Downloading items from MetaForge: $done of ${total ?: "?"}" }
+        _progress.value = "Downloading quests from MetaForge…"
+        val quests = metaForge.quests()
+        _progress.value = "Downloading workshop and project costs…"
+        val workshop = community.download()
+        val built = withContext(Dispatchers.Default) {
+            GameDataBuilder.build(GameDataSources(items, quests, workshop.hideout, workshop.projects, java.time.LocalDate.now().toString()))
+        }
+        val d = built.data
+        val now = System.currentTimeMillis()
+        when {
+            d.items.size < MIN_ITEMS || d.modules.isEmpty() ->
+                RefreshResult.Failed("The downloaded game data looks incomplete, so the current data was kept.")
+            _catalog.value?.let { it.sameData(d) } == true -> {
+                prefs.setGameDataChecked(now)
+                RefreshResult.AlreadyCurrent
+            }
+            else -> {
+                save(d, fromBundle = false)
+                prefs.setGameDataChecked(now)
+                RefreshResult.Updated(d.items.size, d.quests.size)
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: UnknownHostException) {
+        RefreshResult.Failed("No internet connection. The game data you have keeps working.")
+    } catch (e: MetaForgeClient.MetaForgeException) {
+        RefreshResult.Failed(e.message)
+    } catch (e: CommunityGameData.HttpStatusException) {
+        RefreshResult.Failed(
+            if (e.code == 403 || e.code == 429) "GitHub is limiting downloads of the workshop costs right now. Try again in an hour."
+            else "GitHub had a problem with the workshop costs (error ${e.code}). Try again later.",
+        )
+    } catch (e: IOException) {
+        RefreshResult.Failed("The download didn't finish. Check your connection and try again.")
+    } catch (e: Exception) {
+        RefreshResult.Failed("The new game data couldn't be read, so the current data was kept.")
+    } finally {
+        _progress.value = null
     }
 
     /**
-     * Re-downloads game data from GitHub when it changed (or always when [force]). Then fills items it still lacks,
-     * among [neededIds] (your stash), from ARC Tracker's public item list.
+     * Moves saved amounts, choices and ticked goals onto the current game data's ids. Used after importing or
+     * refreshing game data, and after restoring a backup made with older game data.
      */
-    suspend fun refresh(force: Boolean, neededIds: Set<String>): RefreshResult = mutex.withLock {
-        try {
-            _progress.value = "Checking GitHub for new game data…"
-            val tree = github.tree()
-            val oldHashes = prefs.treeHashes()
-            if (!force && oldHashes.isNotEmpty() && oldHashes == tree.hashes) {
-                prefs.setTreeHashes(tree.hashes, System.currentTimeMillis())
-                return@withLock RefreshResult.AlreadyCurrent
-            }
-            var data = github.download(tree) { done, total -> _progress.value = "Downloading game data: $done of $total files" }
-            if (data.items.size < MIN_ITEMS) return@withLock RefreshResult.Failed("The game data on GitHub looks incomplete, so the current data was kept.")
-            val missing = neededIds - data.items.map { it.id }.toSet()
-            var filled = 0
-            if (missing.isNotEmpty()) {
-                _progress.value = "Looking up ${missing.size} newer items on ARC Tracker…"
-                val extra = fillFromArcTracker(missing)
-                filled = extra.size
-                data = data.copy(items = (data.items + extra).sortedBy { it.id })
-            }
-            save(data, fromBundle = false)
-            prefs.setTreeHashes(tree.hashes, System.currentTimeMillis())
-            RefreshResult.Updated(data.items.size, filled)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: UnknownHostException) {
-            RefreshResult.Failed("No internet connection. The game data you have keeps working.")
-        } catch (e: GitHubGameData.HttpStatusException) {
-            RefreshResult.Failed(
-                if (e.code == 403 || e.code == 429) "GitHub is limiting downloads right now. Try again in an hour."
-                else "GitHub had a problem (error ${e.code}). Try again later.",
-            )
-        } catch (e: IOException) {
-            RefreshResult.Failed("The download didn't finish. Check your connection and try again.")
-        } catch (e: Exception) {
-            RefreshResult.Failed("The new game data couldn't be read, so the current data was kept.")
-        } finally {
-            _progress.value = null
-        }
-    }
-
-    /** Public /api/items, read leniently. Only items that are in your stash and missing from game data are taken. */
-    private suspend fun fillFromArcTracker(ids: Set<String>): List<ItemDto> {
-        val r = arc.publicItems() as? ArcResult.Ok ?: return emptyList()
-        val list = ArcParsing.findList(ArcParsing.data(r.value)) ?: return emptyList()
-        return list.mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
-            val id = (o["id"] as? JsonPrimitive)?.content ?: return@mapNotNull null
-            if (id !in ids) return@mapNotNull null
-            val name = when (val n = o["name"]) {
-                is JsonObject -> (n["en"] as? JsonPrimitive)?.content
-                is JsonPrimitive -> n.content
-                else -> null
-            } ?: id
-            fun int(k: String) = (o[k] as? JsonPrimitive)?.content?.toDoubleOrNull()?.toInt()
-            ItemDto(
-                id = id,
-                name = name,
-                type = (o["type"] as? JsonPrimitive)?.content ?: "Misc",
-                rarity = (o["rarity"] as? JsonPrimitive)?.content,
-                value = int("value") ?: 0,
-                stackSize = (int("stackSize") ?: int("stack_size") ?: 1).coerceAtLeast(1),
-            )
-        }
+    suspend fun remapUserIds() {
+        val c = catalog()
+        state.update("Matched saved items to the game data", undoable = false) { IdMigration.remap(it, c.items, c.goalsById.keys) }
     }
 
     private suspend fun save(d: GameData, fromBundle: Boolean) {
@@ -216,7 +214,7 @@ class GameDataRepository @Inject constructor(
     }
 
     companion object {
-        const val BUNDLED = "gamedata.json"
-        private const val MIN_ITEMS = 100
+        const val BUNDLED = "gamedata-sources.json"
+        private const val MIN_ITEMS = 300
     }
 }

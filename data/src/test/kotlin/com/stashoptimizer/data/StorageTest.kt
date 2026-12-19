@@ -4,7 +4,11 @@ import com.stashoptimizer.core.model.FurnitureType
 import com.stashoptimizer.core.model.OwnedFurniture
 import com.stashoptimizer.core.model.StateOps
 import com.stashoptimizer.core.model.UserState
+import com.stashoptimizer.core.gamedata.GameDataBuilder
+import com.stashoptimizer.core.gamedata.GameDataSources
 import com.stashoptimizer.data.backup.BackupManager
+import com.stashoptimizer.data.db.GameDataMetaEntity
+import com.stashoptimizer.data.gamedata.GameDataRepository
 import com.stashoptimizer.data.plan.PlanEngine
 import com.stashoptimizer.data.state.StateRepository
 import kotlinx.coroutines.flow.filterNotNull
@@ -89,41 +93,64 @@ class StorageTest {
         env.gameData.ensureLoaded()
         val c = env.gameData.catalog()
         assertTrue(c.fromBundle)
-        assertEquals(581, c.items.size)
+        assertEquals(GameDataBuilder.SOURCE, c.source)
+        assertTrue("items: ${c.items.size}", c.items.size > 900)
         assertEquals(9, c.modules.size)
         assertTrue(c.goals.isNotEmpty())
-        assertNotNull(c.byId["wires"])
+        assertNotNull(c.byId["wires-recipe"])
+        assertEquals(10, c.byId.getValue("heavy-ammo").craftQuantity)
 
         // Second launch: the catalogue comes from Room, not the asset.
-        val again = com.stashoptimizer.data.gamedata.GameDataRepository(
-            env.context, env.db, com.stashoptimizer.data.gamedata.GitHubGameData(env.http), env.arc, env.prefs,
-        )
+        val again = GameDataRepository(env.context, env.db, env.metaForge, env.community, env.state, env.prefs)
         again.ensureLoaded()
         val c2 = again.catalog()
         assertEquals(c.items.size, c2.items.size)
         assertEquals(c.goals.map { it.id }, c2.goals.map { it.id })
-        assertEquals(c.byId.getValue("equalizer"), c2.byId.getValue("equalizer"))
+        assertEquals(c.byId.getValue("heavy-ammo"), c2.byId.getValue("heavy-ammo"))
+        assertTrue(c.sameData(GameDataBuilder.build(GameDataSources.parseBundle(env.context.assets.open(GameDataRepository.BUNDLED).bufferedReader().readText())).data))
+    }
+
+    /** An app updated from the community game data: it re-imports MetaForge's and moves the saved stash over. */
+    @Test fun upgradeFromCommunityGameDataMovesSavedIds() = runBlocking {
+        env.state.ensureSeeded()
+        env.db.gameData().setMeta(GameDataMetaEntity(0, "RaidTheory/arcraiders-data", "2026-12-19", 1L, fromBundle = true))
+        env.state.update("Old stash") { s ->
+            s.copy(
+                inventory = mapOf("metal_parts" to 40, "anvil_blueprint" to 1, "rascal_i" to 1),
+                keep = mapOf("wires" to 10),
+                goals = linkedSetOf("h_refiner_1"),
+            )
+        }
+        env.gameData.ensureLoaded()
+        assertEquals(GameDataBuilder.SOURCE, env.gameData.catalog().source)
+        val s = env.awaitState { "metal-parts" in it.inventory }
+        assertEquals(mapOf("metal-parts" to 40, "anvil-recipe" to 1, "rascal" to 1), s.inventory)
+        assertEquals(mapOf("wires-recipe" to 10), s.keep)
+        assertEquals(setOf("h_refiner_1"), s.goals)
+        assertEquals("the move isn't an undo step", "Old stash", env.state.undoInfo.value.lastLabel)
     }
 
     @Test fun planEngineProducesAPlanForTheSavedStash() = runBlocking {
         env.state.ensureSeeded()
         env.gameData.ensureLoaded()
         env.state.update("Load") { s ->
-            s.copy(capacity = 4, inventory = mapOf("metal_parts" to 200, "wires" to 50, "assorted_seeds" to 300))
+            s.copy(capacity = 4, inventory = mapOf("metal-parts" to 200, "wires-recipe" to 50, "assorted-seeds" to 300))
         }
         val engine = PlanEngine(env.gameData, env.state, env.scope)
         val snap = withTimeout(10_000) { engine.snapshot.filterNotNull().first { it.state.capacity == 4 } }
         assertEquals(4, snap.state.capacity)
         assertTrue("an over-full stash needs work", snap.plan.over > 0 || snap.plan.sells.isNotEmpty())
-        assertEquals("Metal Parts", snap.name("metal_parts"))
+        assertEquals("Metal Parts", snap.name("metal-parts"))
         assertTrue(snap.grid.size >= 4)
     }
 
     @Test fun backupRoundTripsEverything() = runBlocking {
         env.state.ensureSeeded()
-        env.state.update("Edit") { s -> s.copy(inventory = mapOf("wires" to 7), keep = mapOf("wires" to 2), capacity = 112) }
+        env.state.update("Edit") { s ->
+            s.copy(inventory = mapOf("wires-recipe" to 7), keep = mapOf("wires-recipe" to 2), capacity = 112, doneGoals = setOf("h_refiner_1"))
+        }
         val saved = env.awaitState { it.capacity == 112 }
-        val backup = BackupManager(env.state)
+        val backup = BackupManager(env.state, env.gameData)
         val out = ByteArrayOutputStream()
         backup.export(out)
         val text = out.toString(Charsets.UTF_8)
@@ -135,11 +162,24 @@ class StorageTest {
         val restored = env.awaitState { it.capacity == 112 }
         assertEquals(saved.inventory, restored.inventory)
         assertEquals(saved.keep, restored.keep)
+        assertEquals(setOf("h_refiner_1"), restored.doneGoals)
+    }
+
+    /** A backup from before MetaForge: old ids, and ARC Tracker needs the app no longer has. */
+    @Test fun oldBackupsAreMovedToMetaForgeIds() = runBlocking {
+        env.state.ensureSeeded()
+        val old = """{"app":"stash-optimizer","version":1,"exportedAt":1,"state":{"inventory":{"metal_parts":30,"wires":4},
+            "keep":{"wires":2},"capacity":100,"arcNeeds":{"wires":50},"useArcNeeds":true}}"""
+        assertNull(BackupManager(env.state, env.gameData).restore(ByteArrayInputStream(old.toByteArray())))
+        val s = env.awaitState { "metal-parts" in it.inventory }
+        assertEquals(mapOf("metal-parts" to 30, "wires-recipe" to 4), s.inventory)
+        assertEquals(mapOf("wires-recipe" to 2), s.keep)
+        assertEquals(100, s.capacity)
     }
 
     @Test fun badBackupFilesAreRefusedPolitely() = runBlocking {
         env.state.ensureSeeded()
-        val backup = BackupManager(env.state)
+        val backup = BackupManager(env.state, env.gameData)
         listOf("", "hello", """{"app":"something-else","version":1}""").forEach { text ->
             val msg = backup.restore(ByteArrayInputStream(text.toByteArray()))
             assertNotNull("'$text' should be refused", msg)

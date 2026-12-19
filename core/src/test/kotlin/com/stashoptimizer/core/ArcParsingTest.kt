@@ -1,7 +1,6 @@
 package com.stashoptimizer.core
 
 import com.stashoptimizer.core.arc.ArcParsing
-import com.stashoptimizer.core.plan.QuestState
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -40,43 +39,6 @@ class ArcParsingTest {
         assertEquals(4, page.entries.single().qty)
         assertNull(page.capacity)
         assertNull(page.hasMore)
-    }
-
-    @Test
-    fun hideoutListOrMap() {
-        assertEquals(
-            mapOf("refiner" to 2, "workbench" to 3),
-            ArcParsing.hideoutLevels(j("""{"data":{"modules":[{"id":"refiner","level":2},{"moduleId":"workbench","currentLevel":3},{"id":"x"}]}}""")),
-        )
-        assertEquals(
-            mapOf("refiner" to 1, "stash" to 4),
-            ArcParsing.hideoutLevels(j("""{"data":{"refiner":1,"stash":{"level":4}}}""")),
-        )
-    }
-
-    @Test
-    fun questStates() {
-        val q = ArcParsing.questStates(
-            j("""{"data":[{"id":"a","completed":true},{"id":"b","status":"locked"},{"id":"c","status":"in_progress"},{"id":"d"}]}"""),
-            assumeOpen = false,
-        )
-        assertEquals(mapOf("a" to QuestState.COMPLETED, "b" to QuestState.LOCKED, "c" to QuestState.OPEN), q)
-        assertEquals(QuestState.OPEN, ArcParsing.questStates(j("""{"data":[{"id":"d"}]}"""), assumeOpen = true)["d"])
-    }
-
-    @Test
-    fun projectPhases() {
-        val p = ArcParsing.projects(
-            j(
-                """{"data":{"projects":[
-                {"id":"exp","currentPhase":3,"contributed":{"metal_parts":20}},
-                {"id":"trophy","phasesCompleted":1},
-                {"id":"p3","phases":[{"completed":true},{"completed":true},{"completed":false}]},
-                {"id":"none"}]}}""",
-            ),
-        )
-        assertEquals(listOf("exp" to 2, "trophy" to 1, "p3" to 2), p.map { it.id to it.phasesDone })
-        assertEquals(mapOf("metal_parts" to 20), p[0].contributed)
     }
 
     @Test

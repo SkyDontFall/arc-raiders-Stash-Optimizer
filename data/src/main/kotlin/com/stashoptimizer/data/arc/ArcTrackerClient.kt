@@ -20,7 +20,12 @@ import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** ARC Tracker's REST API. Docs: https://arctracker.io/developers/docs */
+/**
+ * ARC Tracker's REST API. Docs: https://arctracker.io/developers/docs
+ *
+ * Only the stash is read: game data comes from MetaForge and progress is tracked in the app, so the personal key
+ * needs just the stash:read scope.
+ */
 interface ArcTrackerService {
     @GET("api/v2/user/stash")
     suspend fun stash(
@@ -31,40 +36,11 @@ interface ArcTrackerService {
         @Query("sort") sort: String = "slot",
         @Query("locale") locale: String = "en",
     ): Response<ResponseBody>
-
-    @GET("api/v2/user/hideout")
-    suspend fun hideout(@Header("X-App-Key") appKey: String, @Header("Authorization") bearer: String, @Query("locale") locale: String = "en"): Response<ResponseBody>
-
-    @GET("api/v2/user/quests")
-    suspend fun quests(
-        @Header("X-App-Key") appKey: String,
-        @Header("Authorization") bearer: String,
-        @Query("filter") filter: String? = null,
-        @Query("locale") locale: String = "en",
-    ): Response<ResponseBody>
-
-    @GET("api/v2/user/projects")
-    suspend fun projects(@Header("X-App-Key") appKey: String, @Header("Authorization") bearer: String, @Query("locale") locale: String = "en"): Response<ResponseBody>
-
-    @GET("api/v2/user/blueprints")
-    suspend fun blueprints(@Header("X-App-Key") appKey: String, @Header("Authorization") bearer: String, @Query("locale") locale: String = "en"): Response<ResponseBody>
-
-    @GET("api/v2/user/profile")
-    suspend fun profile(@Header("X-App-Key") appKey: String, @Header("Authorization") bearer: String): Response<ResponseBody>
-
-    @GET("api/items")
-    suspend fun publicItems(): Response<ResponseBody>
 }
 
-/** The parts of ARC Tracker the app reads, for error messages and the Debug screen. */
+/** The part of ARC Tracker the app reads, for error messages and the Debug screen. */
 enum class ArcEndpoint(val label: String, val scope: String?, val thing: String) {
     STASH("Stash", "stash:read", "stash"),
-    HIDEOUT("Workshop", "hideout:read", "workshop levels"),
-    QUESTS("Quests", "quests:read", "quests"),
-    PROJECTS("Projects", "projects:read", "projects"),
-    BLUEPRINTS("Blueprints", "blueprints:read", "blueprints"),
-    PROFILE("Profile", "profile:read", "profile"),
-    ITEMS("Public items", null, "item list"),
 }
 
 /** Everything that can go wrong talking to ARC Tracker, each with a plain-English message. */
@@ -133,13 +109,6 @@ class ArcTrackerClient @Inject constructor(retrofit: Retrofit) {
     suspend fun stashPage(keys: ArcKeys, page: Int, perPage: Int = 500) =
         call(ArcEndpoint.STASH) { api.stash(keys.appKey, keys.bearer, page, perPage) }
 
-    suspend fun hideout(keys: ArcKeys) = call(ArcEndpoint.HIDEOUT) { api.hideout(keys.appKey, keys.bearer) }
-    suspend fun incompleteQuests(keys: ArcKeys) = call(ArcEndpoint.QUESTS) { api.quests(keys.appKey, keys.bearer, "incomplete") }
-    suspend fun quests(keys: ArcKeys) = call(ArcEndpoint.QUESTS) { api.quests(keys.appKey, keys.bearer) }
-    suspend fun projects(keys: ArcKeys) = call(ArcEndpoint.PROJECTS) { api.projects(keys.appKey, keys.bearer) }
-    suspend fun blueprints(keys: ArcKeys) = call(ArcEndpoint.BLUEPRINTS) { api.blueprints(keys.appKey, keys.bearer) }
-    suspend fun profile(keys: ArcKeys) = call(ArcEndpoint.PROFILE) { api.profile(keys.appKey, keys.bearer) }
-    suspend fun publicItems() = call(ArcEndpoint.ITEMS) { api.publicItems() }
 
     private suspend fun call(endpoint: ArcEndpoint, block: suspend () -> Response<ResponseBody>): ArcResult<JsonElement> {
         var attempt = 0

@@ -52,7 +52,8 @@ interface UserDao {
     @Query("SELECT * FROM furniture_types ORDER BY position") suspend fun furnitureTypes(): List<FurnitureTypeEntity>
     @Query("SELECT * FROM owned_furniture ORDER BY position") suspend fun ownedFurniture(): List<OwnedFurnitureEntity>
     @Query("SELECT * FROM bench_levels") suspend fun benchLevels(): List<BenchLevelEntity>
-    @Query("SELECT * FROM arc_needs") suspend fun arcNeeds(): List<ArcNeedEntity>
+    @Query("SELECT * FROM done_goals") suspend fun doneGoals(): List<DoneGoalEntity>
+    @Query("SELECT * FROM id_overrides") suspend fun idOverrides(): List<IdOverrideEntity>
     @Query("SELECT * FROM extra_items") suspend fun extraItems(): List<ExtraItemEntity>
     @Query("SELECT * FROM user_settings WHERE id = 0") suspend fun settings(): UserSettingsEntity?
 
@@ -64,7 +65,8 @@ interface UserDao {
     @Query("DELETE FROM furniture_types") suspend fun clearFurnitureTypes()
     @Query("DELETE FROM owned_furniture") suspend fun clearOwnedFurniture()
     @Query("DELETE FROM bench_levels") suspend fun clearBenchLevels()
-    @Query("DELETE FROM arc_needs") suspend fun clearArcNeeds()
+    @Query("DELETE FROM done_goals") suspend fun clearDoneGoals()
+    @Query("DELETE FROM id_overrides") suspend fun clearIdOverrides()
     @Query("DELETE FROM extra_items") suspend fun clearExtraItems()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertStash(v: List<StashEntryEntity>)
@@ -75,7 +77,8 @@ interface UserDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertFurnitureTypes(v: List<FurnitureTypeEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertOwnedFurniture(v: List<OwnedFurnitureEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertBenchLevels(v: List<BenchLevelEntity>)
-    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertArcNeeds(v: List<ArcNeedEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertDoneGoals(v: List<DoneGoalEntity>)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertIdOverrides(v: List<IdOverrideEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertExtraItems(v: List<ExtraItemEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun setSettings(v: UserSettingsEntity)
 }

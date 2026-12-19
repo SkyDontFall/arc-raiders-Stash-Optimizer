@@ -41,6 +41,9 @@ class AppSmokeTest {
         }
     }
 
+    private fun waitForAtLeastText(part: String) =
+        compose.waitForAtLeast(hasText(part, substring = true), 1, 10_000)
+
     private fun ComposeContentTestRule.waitForAtLeast(m: SemanticsMatcher, atLeast: Int, timeoutMs: Long) =
         waitUntil(timeoutMs) { onAllNodes(m).fetchSemanticsNodes().size >= atLeast }
 
@@ -62,6 +65,9 @@ class AppSmokeTest {
         scrollTo("Try it with an example stash")
         button("Try it with an example stash").performClick()
         compose.waitUntil(10_000) { compose.onAllNodes(hasText("Your stash is empty here", ignoreCase = true)).fetchSemanticsNodes().isEmpty() }
+        // The example stash is matched to MetaForge items, and the plan credits MetaForge (its terms require it).
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Game data from MetaForge", substring = true))
+        waitForAtLeastText("Game data from MetaForge")
 
         compose.onNodeWithText("STASH").performClick()
         waitForText("My stash")
@@ -77,6 +83,8 @@ class AppSmokeTest {
         waitForText("Plan", atLeast = 2)
         compose.onNodeWithContentDescription("Settings").performClick()
         waitForText("Settings")
+        scrollTo("MetaForge API key")
+        waitForText("MetaForge API key")
         scrollTo("Open the debug screen")
         button("Open the debug screen").performClick()
         waitForText("Debug")

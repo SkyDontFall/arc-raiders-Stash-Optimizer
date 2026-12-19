@@ -10,10 +10,10 @@ import androidx.room.TypeConverters
         QuestItemEntity::class, ProjectEntity::class, ProjectPhaseEntity::class, ProjectPhaseCostEntity::class,
         BenchNameEntity::class, GameDataMetaEntity::class,
         StashEntryEntity::class, StoredEntryEntity::class, KeepEntity::class, NeverEntity::class, GoalTickEntity::class,
-        FurnitureTypeEntity::class, OwnedFurnitureEntity::class, BenchLevelEntity::class, ArcNeedEntity::class,
-        ExtraItemEntity::class, UserSettingsEntity::class, SyncSnapshotEntity::class,
+        FurnitureTypeEntity::class, OwnedFurnitureEntity::class, BenchLevelEntity::class, DoneGoalEntity::class,
+        IdOverrideEntity::class, ExtraItemEntity::class, UserSettingsEntity::class, SyncSnapshotEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -30,7 +30,7 @@ abstract class StashDatabase : RoomDatabase() {
         )
         val USER_TABLES = arrayOf(
             "stash", "outpost_stored", "keep_at_least", "never_suggest", "ticked_goals", "furniture_types",
-            "owned_furniture", "bench_levels", "arc_needs", "extra_items", "user_settings",
+            "owned_furniture", "bench_levels", "done_goals", "id_overrides", "extra_items", "user_settings",
         )
     }
 }

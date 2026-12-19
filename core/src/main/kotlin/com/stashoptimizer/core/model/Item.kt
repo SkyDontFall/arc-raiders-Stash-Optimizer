@@ -41,15 +41,18 @@ data class Item(
     }
 }
 
-/** Item types, as the game data names them. Matches the prototype's sets. */
+/**
+ * Item types, as the game data names them. MetaForge calls every weapon "Weapon"; the prototype's data (still used
+ * by the tests) names the weapon class, so both are listed.
+ */
 object ItemTypes {
     val WEAPONS = setOf(
-        "Assault Rifle", "SMG", "Pistol", "Shotgun", "Battle Rifle", "Sniper Rifle", "LMG", "Hand Cannon", "Special",
+        "Weapon", "Assault Rifle", "SMG", "Pistol", "Shotgun", "Battle Rifle", "Sniper Rifle", "LMG", "Hand Cannon", "Special",
     )
-    val MATERIALS = setOf("Basic Material", "Topside Material", "Refined Material", "Recyclable", "Nature", "Misc")
+    val MATERIALS = setOf("Basic Material", "Topside Material", "Refined Material", "Material", "Recyclable", "Nature", "Misc")
     /** Types the optimizer may suggest crafting without the "weapons and gear" switch. */
     val CRAFTABLE = setOf(
-        "Basic Material", "Topside Material", "Refined Material", "Quick Use", "Ammunition", "Nature", "Misc",
+        "Basic Material", "Topside Material", "Refined Material", "Material", "Quick Use", "Ammunition", "Nature", "Misc",
     )
     val GEAR_EXTRA = setOf("Augment", "Shield", "Modification")
     const val TRINKET = "Trinket"
@@ -57,8 +60,8 @@ object ItemTypes {
     const val RESEARCH = "Research"
     const val BLUEPRINT = "Blueprint"
 
-    /** Scrappy's food: the Diner Cupboard takes these. */
-    val SCRAPPY_FOOD = setOf("apricot", "lemon", "prickly_pear", "agave", "roots")
+    /** Scrappy's food: the Diner Cupboard takes these. MetaForge ids, plus the prototype's for the tests. */
+    val SCRAPPY_FOOD = setOf("apricot", "lemon", "prickly-pear", "agave", "roots", "prickly_pear")
 }
 
 /** The five colour groups used on the stash grid and lists. */

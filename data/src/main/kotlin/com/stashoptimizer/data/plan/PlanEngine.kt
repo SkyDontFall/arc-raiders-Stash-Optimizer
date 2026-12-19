@@ -33,7 +33,8 @@ data class PlanSnapshot(
     /** Game items plus placeholders for unknown stash items. */
     val items: List<Item>,
     val itemsById: Map<String, Item>,
-    val tickedGoals: List<Goal>,
+    /** Goals you ticked and haven't marked done: their materials are kept. */
+    val activeGoals: List<Goal>,
     val reserve: Map<String, Int>,
     val plan: PlanResult,
     val grid: List<GridCell>,
@@ -60,8 +61,8 @@ class PlanEngine @Inject constructor(
         fun compute(catalog: GameCatalog, s: UserState): PlanSnapshot {
             val items = catalog.withExtras(s.extraItems)
             val byId = items.associateBy { it.id }
-            val ticked = s.goals.mapNotNull { catalog.goalsById[it] }
-            val reserve = Reserve.compute(s.keep, ticked, s.arcNeeds, s.useArcNeeds)
+            val active = (s.goals - s.doneGoals).mapNotNull { catalog.goalsById[it] }
+            val reserve = Reserve.compute(s.keep, active)
             val plan = Optimizer.plan(
                 PlanInput(
                     items = items,
@@ -77,7 +78,7 @@ class PlanEngine @Inject constructor(
                 ),
             )
             val grid = StashGrid.cells(byId, s.inventory, plan.inventoryAfter, s.capacity)
-            return PlanSnapshot(s, catalog, items, byId, ticked, reserve, plan, grid)
+            return PlanSnapshot(s, catalog, items, byId, active, reserve, plan, grid)
         }
     }
 }

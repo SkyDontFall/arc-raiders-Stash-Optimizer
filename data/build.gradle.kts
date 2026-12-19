@@ -24,7 +24,7 @@ android {
     testOptions {
         unitTests {
             isReturnDefaultValues = true
-            // Robolectric tests read the bundled assets/gamedata.json.
+            // Robolectric tests read the bundled assets/gamedata-sources.json.
             isIncludeAndroidResources = true
             all {
                 // Robolectric can't download its Android runtime into a home folder whose path has a space.

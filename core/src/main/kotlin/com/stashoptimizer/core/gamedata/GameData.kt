@@ -5,12 +5,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Game data in the compact form shipped in assets/gamedata.json (built by tools/build_gamedata.py)
- * and produced by [GameDataParser] when refreshing from GitHub. Short field names match the prototype.
+ * Game data in the app's compact form, produced by [GameDataBuilder] from MetaForge and the community workshop and
+ * project costs. Short field names match the prototype (its items file still uses this shape in the tests).
  */
 @Serializable
 data class GameData(
-    val source: String = "RaidTheory/arcraiders-data",
+    val source: String = GameDataBuilder.SOURCE,
     val builtAt: String = "",
     val items: List<ItemDto> = emptyList(),
     val benches: Map<String, String> = emptyMap(),

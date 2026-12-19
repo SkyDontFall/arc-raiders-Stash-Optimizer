@@ -39,6 +39,7 @@ import com.stashoptimizer.core.paste.ReviewList
 import com.stashoptimizer.data.arc.ArcResult
 import com.stashoptimizer.data.arc.ArcSyncRepository
 import com.stashoptimizer.data.arc.SyncReview
+import com.stashoptimizer.data.arc.UnmatchedLine
 import com.stashoptimizer.data.keys.SecureKeyStore
 import com.stashoptimizer.data.plan.PlanEngine
 import com.stashoptimizer.data.prefs.AppPrefs
@@ -55,7 +56,9 @@ import com.stashoptimizer.ui.components.ButtonKind
 import com.stashoptimizer.ui.components.HudPanel
 import com.stashoptimizer.ui.components.SectionHeader
 import com.stashoptimizer.ui.components.StashButton
+import com.stashoptimizer.ui.components.StashDialog
 import com.stashoptimizer.ui.components.StashIconButton
+import com.stashoptimizer.ui.components.StashSearchField
 import com.stashoptimizer.ui.components.StashTopBar
 import com.stashoptimizer.ui.components.SyncPanel
 import com.stashoptimizer.ui.navigation.TopLevelRoute
@@ -108,7 +111,7 @@ class LoadViewModel @Inject constructor(
             is ArcResult.Ok -> {
                 val v = r.value
                 val label = "From ARC Tracker" + (v.readFromGameAt?.let { " (read from your game ${ago(it)})" } ?: "")
-                _review.value = Review(label, v.rows, v.unmatched, v)
+                _review.value = Review(label, v.rows, v.unmatched.filterNot { it.hasId }.map { it.name }, v)
             }
             is ArcResult.Failed -> _syncError.value = r.error.message
         }
@@ -129,6 +132,15 @@ class LoadViewModel @Inject constructor(
     fun setQty(id: String, qty: Int) {
         val r = _review.value ?: return
         _review.value = r.copy(rows = if (qty > 0) r.rows + (id to qty) else r.rows - id)
+    }
+
+    /** "This is …": matches a stash line by hand and remembers it for every later sync. */
+    fun match(line: UnmatchedLine, itemId: String) = viewModelScope.launch {
+        val r = _review.value ?: return@launch
+        val s = r.sync ?: return@launch
+        val updated = sync.match(s.copy(rows = r.rows), line, itemId)
+        _review.value = r.copy(rows = updated.rows, unmatched = updated.unmatched.filterNot { it.hasId }.map { it.name }, sync = updated)
+        messages.show("Matched ${line.name}. Later syncs will remember it.")
     }
 
     fun cancel() { _review.value = null }
@@ -163,6 +175,7 @@ fun LoadScreen(
     val items by viewModel.items.collectAsStateWithLifecycle()
     val list = rememberLazyListState()
     var editing by remember { mutableStateOf<String?>(null) }
+    var picking by remember { mutableStateOf<UnmatchedLine?>(null) }
 
     Column(Modifier.fillMaxSize()) {
         StashTopBar(
@@ -182,16 +195,17 @@ fun LoadScreen(
                 item {
                     HudPanel(accent = MaterialTheme.colorScheme.primary) {
                         Text("${r.source}: ${plural(r.rows.size, "item")} recognised.", style = MaterialTheme.typography.bodyLarge)
-                        if (r.unmatched.isNotEmpty()) {
+                        if (r.unmatched.isNotEmpty() && r.sync == null) {
                             Warning("${plural(r.unmatched.size, "name")} not recognised and left out: ${r.unmatched.take(6).joinToString(", ")}${if (r.unmatched.size > 6) "…" else ""}")
                         }
                         r.sync?.let { s ->
-                            if (s.placeholders.isNotEmpty()) {
-                                Warning("${plural(s.placeholders.size, "item")} aren't in the game data yet and will count as 1 per slot: ${s.placeholders.values.take(4).joinToString(", ") { it.name }}.")
+                            if (s.unmatched.isNotEmpty()) {
+                                Warning(
+                                    "${plural(s.unmatched.size, "item")} from ARC Tracker didn't match the game data. Match them below, " +
+                                        "or they're saved as placeholders that count as 1 per slot (names without an id are left out).",
+                                )
                             }
                             s.capacity?.let { Muted("Your stash size will be set to $it slots.") }
-                            if (s.needs.isNotEmpty()) Muted("ARC Tracker progress needs ${plural(s.needs.size, "material")} for upgrades, quests and projects. They'll be kept.")
-                            s.warnings.forEach { Warning(it) }
                         }
                         Muted("Tap a number to fix it before you save.")
                     }
@@ -202,6 +216,26 @@ fun LoadScreen(
                         StashButton("Add to my stash", onClick = { viewModel.save(false) { onNavigate(TopLevelRoute.PLAN.route) } }, kind = ButtonKind.Tonal, modifier = Modifier.fillMaxWidth())
                         StashButton("Cancel", onClick = viewModel::cancel, kind = ButtonKind.Ghost, modifier = Modifier.fillMaxWidth())
                     }
+                }
+                r.sync?.unmatched?.takeIf { it.isNotEmpty() }?.let { lines ->
+                    item { SectionHeader("Not matched", eyebrow = "Pick the item", count = lines.size) }
+                    items(lines, key = { "u-${it.key}" }) { line ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(line.name, style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "${fmt(line.qty)} " + if (line.hasId) "· saved as a placeholder for now" else "· left out for now",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Stash.colors.textMuted,
+                                )
+                            }
+                            StashButton("Pick item", onClick = { picking = line }, kind = ButtonKind.Tonal)
+                        }
+                    }
+                    item { SectionHeader("Recognised", eyebrow = "Review", count = r.rows.size) }
                 }
                 items(r.rows.entries.sortedBy { (items[it.key]?.name ?: it.key).lowercase() }, key = { "r-${it.key}" }) { (id, q) ->
                     val name = items[id]?.name ?: r.sync?.placeholders?.get(id)?.name ?: id
@@ -221,7 +255,7 @@ fun LoadScreen(
             item {
                 HudPanel(accent = Stash.colors.materials) {
                     Text("From ARC Tracker", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Muted("Loads the stash the ARC Tracker app last read from your game, your stash size, workshop levels, quests and projects.")
+                    Muted("Loads the stash the ARC Tracker app last read from your game, and your stash size. Goals and progress are kept in this app.")
                     if (!hasKeys) {
                         Warning("Add your ARC Tracker keys in Settings first.")
                         StashButton("Open Settings", onClick = onOpenSettings, kind = ButtonKind.Tonal)
@@ -253,6 +287,15 @@ fun LoadScreen(
         }
     }
 
+    picking?.let { line ->
+        ItemPickerDialog(
+            line = line,
+            items = items.values.filter { !it.placeholder },
+            onDismiss = { picking = null },
+            onPick = { id -> viewModel.match(line, id); picking = null },
+        )
+    }
+
     editing?.let { id ->
         val current = review?.rows?.get(id) ?: 0
         NumberDialog("How many ${items[id]?.name ?: id}?", current, onDismiss = { editing = null }) {
@@ -260,3 +303,54 @@ fun LoadScreen(
         }
     }
 }
+
+/** Search the game data for the item an unmatched stash line means. Starts with ARC Tracker's name typed in. */
+@Composable
+private fun ItemPickerDialog(line: UnmatchedLine, items: List<Item>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var query by remember { mutableStateOf(line.name) }
+    var chosen by remember { mutableStateOf<Item?>(null) }
+    val matches = remember(query, items) {
+        val words = ItemMatcher.norm(query).split(' ').filter { it.isNotEmpty() }
+        items.asSequence()
+            .map { it to ItemMatcher.norm(it.name) }
+            .filter { (_, n) -> words.isEmpty() || words.any { w -> n.contains(w) } }
+            .sortedWith(compareByDescending<Pair<Item, String>> { (_, n) -> words.count { n.contains(it) } }.thenBy { it.second })
+            .take(MAX_SUGGESTIONS)
+            .map { it.first }
+            .toList()
+    }
+    StashDialog(
+        title = "Which item is this?",
+        eyebrow = line.name,
+        onDismiss = onDismiss,
+        confirmLabel = "Use this item",
+        onConfirm = { chosen?.let { onPick(it.id) } },
+        confirmEnabled = chosen != null,
+    ) {
+        Muted("The app remembers your choice for every later sync.")
+        StashSearchField(query, { query = it; chosen = null }, Modifier.fillMaxWidth())
+        Column(Modifier.padding(top = 8.dp)) {
+            if (matches.isEmpty()) Muted("No item by that name.")
+            matches.forEach { item ->
+                val selected = chosen?.id == item.id
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { chosen = item }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            item.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (selected) FontWeight.Bold else null,
+                        )
+                        Text(listOfNotNull(item.type, item.rarity).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Stash.colors.textMuted)
+                    }
+                    if (selected) Text("Chosen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
+
+private const val MAX_SUGGESTIONS = 8

@@ -12,9 +12,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,11 +23,12 @@ data class AppSettings(
     val backgroundSync: Boolean = false,
     val syncNetwork: SyncNetwork = SyncNetwork.UNMETERED,
     val firstLaunchDone: Boolean = false,
-    /** When the app last synced from ARC Tracker. */
+    /** When the app last synced the stash from ARC Tracker. */
     val lastSyncAt: Long? = null,
     /** When the ARC Tracker app last read the stash from the game (falls back to the sync time). */
     val readFromGameAt: Long? = null,
     val lastSyncError: String? = null,
+    /** When game data was last downloaded from MetaForge and the community repository. */
     val lastGameDataCheck: Long? = null,
 )
 
@@ -38,7 +36,6 @@ data class AppSettings(
 @Singleton
 class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
     private val store = context.appPrefs
-    private val mapSer = MapSerializer(String.serializer(), String.serializer())
 
     private object K {
         val backgroundSync = booleanPreferencesKey("background_sync")
@@ -48,7 +45,6 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         val readFromGameAt = longPreferencesKey("read_from_game_at")
         val lastSyncError = stringPreferencesKey("last_sync_error")
         val lastGameDataCheck = longPreferencesKey("last_game_data_check")
-        val treeHashes = stringPreferencesKey("game_data_tree_hashes")
     }
 
     val settings: Flow<AppSettings> = store.data.map { p ->
@@ -77,13 +73,5 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
 
     suspend fun recordSyncError(message: String) = store.edit { it[K.lastSyncError] = message }
 
-    suspend fun treeHashes(): Map<String, String> = store.data.first()[K.treeHashes]
-        ?.let { runCatching { Json.decodeFromString(mapSer, it) }.getOrNull() } ?: emptyMap()
-
-    suspend fun setTreeHashes(h: Map<String, String>, checkedAt: Long) = store.edit {
-        it[K.treeHashes] = Json.encodeToString(mapSer, h)
-        it[K.lastGameDataCheck] = checkedAt
-    }
-
-    suspend fun clearTreeHashes() = store.edit { it.remove(K.treeHashes) }
+    suspend fun setGameDataChecked(at: Long) = store.edit { it[K.lastGameDataCheck] = at }
 }

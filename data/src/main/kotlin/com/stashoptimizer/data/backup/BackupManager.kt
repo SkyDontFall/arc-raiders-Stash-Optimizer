@@ -1,6 +1,7 @@
 package com.stashoptimizer.data.backup
 
 import com.stashoptimizer.core.model.UserState
+import com.stashoptimizer.data.gamedata.GameDataRepository
 import com.stashoptimizer.data.state.StateRepository
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -13,16 +14,17 @@ import javax.inject.Singleton
 @Serializable
 private data class BackupFile(
     @SerialName("app") val app: String = APP_ID,
-    val version: Int = 1,
+    /** 2: item ids are MetaForge's. Version 1 files are moved over when restored. */
+    val version: Int = 2,
     val exportedAt: Long,
     val state: UserState,
 )
 
 private const val APP_ID = "stash-optimizer"
 
-/** Backup and Restore: everything except the ARC Tracker keys, as one JSON file. */
+/** Backup and Restore: everything except the keys, as one JSON file. */
 @Singleton
-class BackupManager @Inject constructor(private val state: StateRepository) {
+class BackupManager @Inject constructor(private val state: StateRepository, private val gameData: GameDataRepository) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
 
     suspend fun export(out: OutputStream) {
@@ -38,6 +40,8 @@ class BackupManager @Inject constructor(private val state: StateRepository) {
         }
         if (file.app != APP_ID) return "That isn't a Stash Optimizer backup file."
         state.update("Restore from backup") { file.state }
+        // A backup from before MetaForge, or from older game data, uses older item ids.
+        gameData.remapUserIds()
         return null
     }
 

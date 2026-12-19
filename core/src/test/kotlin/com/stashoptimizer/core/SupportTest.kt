@@ -1,6 +1,8 @@
 package com.stashoptimizer.core
 
-import com.stashoptimizer.core.gamedata.GameDataParser
+import com.stashoptimizer.core.gamedata.BenchNames
+import com.stashoptimizer.core.gamedata.GameDataBuilder
+import com.stashoptimizer.core.gamedata.GameDataSources
 import com.stashoptimizer.core.gamedata.LevelDto
 import com.stashoptimizer.core.gamedata.ModuleDto
 import com.stashoptimizer.core.gamedata.PhaseDto
@@ -17,14 +19,13 @@ import com.stashoptimizer.core.model.UserState
 import com.stashoptimizer.core.paste.ItemMatcher
 import com.stashoptimizer.core.paste.PasteParser
 import com.stashoptimizer.core.paste.ReviewList
-import com.stashoptimizer.core.plan.ArcProgress
 import com.stashoptimizer.core.plan.CellState
-import com.stashoptimizer.core.plan.Needs
 import com.stashoptimizer.core.plan.Optimizer
 import com.stashoptimizer.core.plan.PlanInput
-import com.stashoptimizer.core.plan.QuestState
 import com.stashoptimizer.core.plan.Reserve
 import com.stashoptimizer.core.plan.StashGrid
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -36,38 +37,24 @@ class SupportTest {
     private val junk = Item("junk", "Broken Flashlight", "Recyclable", value = 100, stackSize = 5, recyclesInto = mapOf("metal_parts" to 2))
 
     @Test
-    fun reserveTakesMaxOfArcAndOwnNeeds() {
+    fun reserveSumsKeepAndActiveGoals() {
         val goal = Goal("q_x", GoalGroup.QUESTS, "X", mapOf("metal_parts" to 10, "wires" to 5))
-        val r = Reserve.compute(
-            keep = mapOf("metal_parts" to 20, "rope" to 0),
-            tickedGoals = listOf(goal),
-            arcNeeds = mapOf("metal_parts" to 25, "wires" to 50),
-            useArcNeeds = true,
-        )
-        assertEquals(mapOf("metal_parts" to 30, "wires" to 50), r)
-        val off = Reserve.compute(mapOf("metal_parts" to 20), listOf(goal), mapOf("wires" to 50), useArcNeeds = false)
-        assertEquals(mapOf("metal_parts" to 30, "wires" to 5), off)
+        val r = Reserve.compute(keep = mapOf("metal_parts" to 20, "rope" to 0), activeGoals = listOf(goal))
+        assertEquals(mapOf("metal_parts" to 30, "wires" to 5), r)
+        assertEquals(mapOf("metal_parts" to 20), Reserve.compute(mapOf("metal_parts" to 20), emptyList()))
     }
 
     @Test
-    fun needsFromArcProgress() {
-        val modules = listOf(
-            ModuleDto("refiner", "Refiner", 3, listOf(LevelDto(1, mapOf("metal_parts" to 10)), LevelDto(2, mapOf("wires" to 4)))),
-            ModuleDto("med_station", "Medical Lab", 3, listOf(LevelDto(1, mapOf("metal_parts" to 7)))),
-        )
-        val quests = listOf(QuestDto("a", "A", mapOf("wires" to 1)), QuestDto("b", "B", mapOf("wires" to 2)), QuestDto("c", "C", mapOf("wires" to 8)))
-        val projects = listOf(ProjectDto("p", "P", listOf(PhaseDto(1, "", mapOf("metal_parts" to 100)), PhaseDto(2, "", mapOf("metal_parts" to 50, "wires" to 3)))))
-        val need = Needs.compute(
-            ArcProgress(
-                moduleLevels = mapOf("refiner" to 1, "med_station" to 1),
-                quests = mapOf("a" to QuestState.OPEN, "b" to QuestState.COMPLETED, "c" to QuestState.LOCKED),
-                projectPhasesDone = mapOf("p" to 1),
-                projectContributed = mapOf("p" to mapOf("metal_parts" to 20)),
-            ),
-            modules, quests, projects,
-        )
-        // refiner L2 (wires 4) + quest a (wires 1) + project phase 2 (metal 50-20, wires 3); med station is maxed in data.
-        assertEquals(mapOf("wires" to 8, "metal_parts" to 30), need)
+    fun doneGoalsAndRememberedMatches() {
+        val s = StateOps.markDone(StateOps.tickGoal(UserState(), "h_refiner_1", true), "h_refiner_1", true)
+        assertEquals(setOf("h_refiner_1"), s.goals)
+        assertEquals(setOf("h_refiner_1"), s.doneGoals)
+        assertEquals(emptySet<String>(), StateOps.markDone(s, "h_refiner_1", false).doneGoals)
+        val m = StateOps.rememberMatch(s, ItemMatcher.nameKey("Shiny Metal"), "metal_parts")
+        assertEquals("metal_parts", ItemMatcher(listOf(metal, wires), m.idOverrides).match(null, "shiny  metal"))
+        assertEquals("wires", ItemMatcher(listOf(metal, wires), mapOf("odd_id" to "wires")).match("odd_id", "Something Else"))
+        // A remembered choice for an item that no longer exists is ignored.
+        assertNull(ItemMatcher(listOf(metal), mapOf("odd_id" to "gone")).match("odd_id", "Zzz"))
     }
 
     @Test
@@ -86,6 +73,10 @@ class SupportTest {
     fun matcherTiers() {
         val m = ItemMatcher(listOf(metal, wires, duck))
         assertEquals("wires", m.match("wires", null))
+        assertEquals("metal_parts", m.match("metal-parts", null))
+        val mf = ItemMatcher(listOf(Item("metal-parts", "Metal Parts", "Basic Material"), Item("rascal", "Rascal", "Weapon")))
+        assertEquals("metal-parts", mf.match("metal_parts", null))
+        assertEquals("rascal", mf.match("rascal_i", "Rascal I"))
         assertEquals("metal_parts", m.match(null, "Metal Parts"))
         assertEquals("metal_parts", m.match(null, "metal part"))
         assertEquals("rubber_duck", m.match(null, "Rubber Ducks"))
@@ -141,25 +132,55 @@ class SupportTest {
     }
 
     @Test
-    fun parsesRaidTheoryFiles() {
-        val item = """{"id":"light_ammo","name":{"en":"Light Ammo","de":"x"},"type":"Ammunition","rarity":"Common","value":4,
-            "stackSize":100,"recipe":{"metal_parts":3},"craftBench":["workbench","in_raid"],"stationLevelRequired":1,"craftQuantity":25}"""
-        val duckFile = """{"id":"rubber_duck","name":{"en":"Rubber Duck"},"type":"Trinket","value":1000,"stackSize":15,"recyclesInto":{"metal_parts":1}}"""
-        val metalFile = """{"id":"metal_parts","name":{"en":"Metal Parts"},"type":"Basic Material","value":75,"stackSize":50}"""
-        val hideout = """{"id":"refiner","name":{"en":"Refiner"},"maxLevel":3,"levels":[{"level":1,"requirementItemIds":[{"itemId":"metal_parts","quantity":60},{"itemId":"unknown","quantity":2}]}]}"""
-        val quest = """{"id":"q","name":{"en":"Ducks"},"requiredItemIds":[{"itemId":"rubber_duck","quantity":3}]}"""
-        val projects = """[{"id":"p","name":{"en":"P"},"phases":[{"name":{"en":"One"},"requirementItemIds":[{"itemId":"metal_parts","quantity":5}]}]},{"id":"off","disabled":true,"phases":[]}]"""
-        val gd = GameDataParser.parse(listOf(item, duckFile, metalFile, "not json"), listOf(hideout), listOf(quest), projects, "2026-12-19")
-        assertEquals(listOf("light_ammo", "metal_parts", "rubber_duck"), gd.items.map { it.id })
-        val ammo = gd.items.first().toItem()
-        assertEquals(listOf("workbench"), ammo.benches)
-        assertEquals(25, ammo.craftQuantity)
-        assertEquals(mapOf("metal_parts" to 60), gd.modules.single().levels.single().req)
+    fun buildsFromMetaForgeAndCommunityData() {
+        fun o(t: String) = Json.parseToJsonElement(t) as JsonObject
+        val ammo = o("""{"id":"light-ammo","name":"Light Ammo","item_type":"Ammunition","rarity":"Common","value":4,
+            "workbench":"Workbench","stat_block":{"stackSize":100},"components":[{"quantity":3,"component":{"id":"metal-parts"}}],
+            "relationships":{"recipes":[{"outputQuantity":25,"station":"Workbench"}]}}""")
+        val gun = o("""{"id":"rascal","name":"Rascal","item_type":"Weapon","value":7000,"workbench":"Gunsmith III",
+            "components":[{"quantity":2,"component":{"id":"metal-parts"}},{"quantity":1,"component":{"id":"unknown-thing"}}]}""")
+        val duck = o("""{"id":"rubber-duck","name":"Rubber Duck","item_type":"Trinket","value":1000,"stat_block":{"stackSize":15},
+            "recycle_components":[{"quantity":1,"component":{"id":"metal-parts"}}]}""")
+        val metal = o("""{"id":"metal-parts","name":"Metal Parts","item_type":"Basic Material","value":75,"stat_block":{"stackSize":50}}""")
+        val hat = o("""{"id":"hat","name":"Hat","item_type":"Cosmetic"}""")
+        val quest = o("""{"id":"ducks","name":"Ducks","required_items":[{"item_id":"rubber-duck","quantity":3},{"item_id":"nope","quantity":1}]}""")
+        val hideout = o("""{"id":"refiner","name":{"en":"Refiner"},"maxLevel":3,"levels":[{"level":1,"requirementItemIds":[{"itemId":"metal_parts","quantity":60},{"itemId":"unknown","quantity":2}]}]}""")
+        val gunsmith = o("""{"id":"weapon_bench","name":"Gunsmith","maxLevel":3,"levels":[]}""")
+        val p1 = o("""{"id":"p","name":{"en":"P"},"phases":[{"name":{"en":"One"},"requirementItemIds":[{"itemId":"rubber_duck","quantity":5}]}]}""")
+        val off = o("""{"id":"off","disabled":true,"phases":[]}""")
+        val r = GameDataBuilder.build(GameDataSources(listOf(ammo, gun, duck, metal, hat), listOf(quest), listOf(hideout, gunsmith), listOf(p1, off), "2026-12-19"))
+        val gd = r.data
+        assertEquals(listOf("light-ammo", "metal-parts", "rascal", "rubber-duck"), gd.items.map { it.id })
+        val a = gd.items.first().toItem()
+        assertEquals(listOf("workbench"), a.benches)
+        assertEquals(25, a.craftQuantity)
+        assertEquals(100, a.stackSize)
+        val g = gd.items.first { it.id == "rascal" }.toItem()
+        assertEquals(listOf("weapon_bench"), g.benches)
+        assertEquals(3, g.benchLevel)
+        assertEquals(mapOf("metal-parts" to 2), g.recipe)
+        assertEquals(mapOf("metal-parts" to 1), gd.items.first { it.id == "rubber-duck" }.recyclesInto)
+        assertEquals(mapOf("metal-parts" to 60), gd.modules.first { it.id == "refiner" }.levels.single().req)
+        assertEquals(setOf("unknown"), r.unmatchedCommunityIds)
         assertEquals("Refiner", gd.benches["refiner"])
         assertEquals("In raid", gd.benches["in_raid"])
         assertEquals(listOf("p"), gd.projects.map { it.id })
+        assertEquals(mapOf("rubber-duck" to 5), gd.projects.single().phases.single().req)
         assertEquals("One", gd.projects.single().phases.single().name)
-        assertEquals(mapOf("rubber_duck" to 3), gd.quests.single().req)
-        assertNull(gd.items.first { it.id == "metal_parts" }.recipe)
+        assertEquals(mapOf("rubber-duck" to 3), gd.quests.single().req)
+        assertNull(gd.items.first { it.id == "metal-parts" }.recipe)
+    }
+
+    @Test
+    fun readsMetaForgeBenchNames() {
+        val b = BenchNames(mapOf("equipment_bench" to "Gear Bench", "med_station" to "Medical Lab"))
+        assertEquals(BenchNames.Bench(listOf("weapon_bench"), 3), b.parse("Gunsmith III"))
+        assertEquals(BenchNames.Bench(listOf("weapon_bench"), 2), b.parse("Weapon Bench 2"))
+        assertEquals(BenchNames.Bench(listOf("med_station"), 1), b.parse("Med Stations 1"))
+        assertEquals(BenchNames.Bench(listOf("workbench", "med_station"), 1), b.parse("Basic Bench or Med Station 1"))
+        assertEquals(BenchNames.Bench(listOf("equipment_bench"), 3), b.parse("Gear Bench Level 3"))
+        assertEquals(BenchNames.Bench(listOf("explosives_bench"), 1), b.parse("Explosive Bench 1"))
+        assertNull(b.parse(""))
+        assertNull(b.parse("Somewhere Else"))
     }
 }

@@ -6,11 +6,12 @@ import com.stashoptimizer.core.model.ExtraItem
 import com.stashoptimizer.core.model.FurnitureType
 import com.stashoptimizer.core.model.OwnedFurniture
 import com.stashoptimizer.core.model.UserState
-import com.stashoptimizer.data.db.ArcNeedEntity
 import com.stashoptimizer.data.db.BenchLevelEntity
+import com.stashoptimizer.data.db.DoneGoalEntity
 import com.stashoptimizer.data.db.ExtraItemEntity
 import com.stashoptimizer.data.db.FurnitureTypeEntity
 import com.stashoptimizer.data.db.GoalTickEntity
+import com.stashoptimizer.data.db.IdOverrideEntity
 import com.stashoptimizer.data.db.KeepEntity
 import com.stashoptimizer.data.db.NeverEntity
 import com.stashoptimizer.data.db.OwnedFurnitureEntity
@@ -62,7 +63,7 @@ class StateRepository @Inject constructor(
     /** Seeds the furniture catalogue on first launch. */
     suspend fun ensureSeeded() = mutex.withLock {
         db.withTransaction {
-            if (dao.settings() == null) dao.setSettings(UserSettingsEntity(0, UserState.DEFAULT_CAPACITY, includeGear = false, useArcNeeds = true))
+            if (dao.settings() == null) dao.setSettings(UserSettingsEntity(0, UserState.DEFAULT_CAPACITY, includeGear = false))
             if (dao.furnitureTypes().isEmpty()) writeFurnitureTypes(FurnitureType.DEFAULTS)
         }
     }
@@ -111,9 +112,9 @@ class StateRepository @Inject constructor(
             }.ifEmpty { FurnitureType.DEFAULTS },
             benchLevels = dao.benchLevels().associate { it.benchId to it.level },
             includeGear = settings?.includeGear ?: false,
-            arcNeeds = dao.arcNeeds().associate { it.itemId to it.qty },
-            useArcNeeds = settings?.useArcNeeds ?: true,
             extraItems = dao.extraItems().associate { it.id to ExtraItem(it.name, it.type, it.value, it.stackSize) },
+            doneGoals = dao.doneGoals().mapTo(LinkedHashSet()) { it.goalId },
+            idOverrides = dao.idOverrides().associate { it.foreignKey to it.itemId },
         )
     }
 
@@ -142,15 +143,18 @@ class StateRepository @Inject constructor(
         if (old.benchLevels != new.benchLevels) {
             dao.clearBenchLevels(); dao.insertBenchLevels(new.benchLevels.map { BenchLevelEntity(it.key, it.value) })
         }
-        if (old.arcNeeds != new.arcNeeds) {
-            dao.clearArcNeeds(); dao.insertArcNeeds(new.arcNeeds.filterValues { it > 0 }.map { ArcNeedEntity(it.key, it.value) })
+        if (old.doneGoals != new.doneGoals) {
+            dao.clearDoneGoals(); dao.insertDoneGoals(new.doneGoals.map { DoneGoalEntity(it) })
+        }
+        if (old.idOverrides != new.idOverrides) {
+            dao.clearIdOverrides(); dao.insertIdOverrides(new.idOverrides.map { IdOverrideEntity(it.key, it.value) })
         }
         if (old.extraItems != new.extraItems) {
             dao.clearExtraItems()
             dao.insertExtraItems(new.extraItems.map { (id, x) -> ExtraItemEntity(id, x.name, x.type, x.value, x.stackSize) })
         }
-        if (old.capacity != new.capacity || old.includeGear != new.includeGear || old.useArcNeeds != new.useArcNeeds) {
-            dao.setSettings(UserSettingsEntity(0, new.capacity, new.includeGear, new.useArcNeeds))
+        if (old.capacity != new.capacity || old.includeGear != new.includeGear) {
+            dao.setSettings(UserSettingsEntity(0, new.capacity, new.includeGear))
         }
     }
 
