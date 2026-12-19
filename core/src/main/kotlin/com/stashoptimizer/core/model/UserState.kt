@@ -3,7 +3,7 @@ package com.stashoptimizer.core.model
 import com.stashoptimizer.core.plan.PlanResult
 import kotlinx.serialization.Serializable
 
-/** An item ARC Tracker reported that game data doesn't know yet. */
+/** An item from ARC Tracker's stash that game data doesn't know yet. */
 @Serializable
 data class ExtraItem(
     val name: String,
@@ -29,9 +29,14 @@ data class UserState(
     val furnitureTypes: List<FurnitureType> = FurnitureType.DEFAULTS,
     val benchLevels: Map<String, Int> = emptyMap(),
     val includeGear: Boolean = false,
-    val arcNeeds: Map<String, Int> = emptyMap(),
-    val useArcNeeds: Boolean = true,
     val extraItems: Map<String, ExtraItem> = emptyMap(),
+    /** Goals you marked done. Their materials are no longer kept, even if still ticked. */
+    val doneGoals: Set<String> = emptySet(),
+    /**
+     * Stash items you matched by hand: an ARC Tracker id (or [com.stashoptimizer.core.paste.ItemMatcher.nameKey]
+     * of a name) to the item it means. Remembered for every later sync.
+     */
+    val idOverrides: Map<String, String> = emptyMap(),
 ) {
     companion object {
         const val DEFAULT_CAPACITY = 160
@@ -102,7 +107,15 @@ object StateOps {
     fun tickGoal(s: UserState, goalId: String, on: Boolean): UserState =
         s.copy(goals = if (on) s.goals + goalId else s.goals - goalId)
 
-    /** Replace or add a reviewed list (from a paste or ARC Tracker). */
+    /** "Done": the goal stays listed but its materials stop being kept. */
+    fun markDone(s: UserState, goalId: String, done: Boolean): UserState =
+        s.copy(doneGoals = if (done) s.doneGoals + goalId else s.doneGoals - goalId)
+
+    /** Remembers which item a stash entry means, chosen by hand. */
+    fun rememberMatch(s: UserState, foreignKey: String, itemId: String): UserState =
+        s.copy(idOverrides = s.idOverrides + (foreignKey to itemId))
+
+    /** Replace or add a reviewed list (from a paste or ARC Tracker's stash). */
     fun load(s: UserState, rows: Map<String, Int>, replace: Boolean): UserState {
         if (replace) return s.copy(inventory = rows.filterValues { it > 0 })
         val inv = s.inventory.toMutableMap()

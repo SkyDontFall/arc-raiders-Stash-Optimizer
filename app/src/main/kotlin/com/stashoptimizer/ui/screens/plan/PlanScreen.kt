@@ -43,6 +43,7 @@ import com.stashoptimizer.core.plan.CraftStep
 import com.stashoptimizer.core.plan.FurnitureLoad
 import com.stashoptimizer.core.plan.SellStep
 import com.stashoptimizer.data.plan.PlanSnapshot
+import com.stashoptimizer.ui.common.MetaForgeCredit
 import com.stashoptimizer.ui.common.Muted
 import com.stashoptimizer.ui.common.Warning
 import com.stashoptimizer.ui.common.ago
@@ -180,6 +181,7 @@ fun PlanScreen(
             if (!showAllSells && p.sells.size > SELLS_SHOWN) item {
                 StashButton("Show all ${p.sells.size}", onClick = { showAllSells = true }, kind = ButtonKind.Ghost)
             }
+            item(key = "credit") { MetaForgeCredit() }
         }
         ConfirmStamp(text = stamp.first, trigger = stamp.second, modifier = Modifier.align(Alignment.Center))
         }

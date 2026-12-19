@@ -60,10 +60,10 @@ class ArcTrackerClientTest {
     }
 
     @Test fun status403IsMissingScopeNamingTheScope() = runBlocking {
-        reply(403, """{"error":{"code":"forbidden","message":"Missing scope hideout:read"}}""")
-        val e = error(client.hideout(keys))
+        reply(403, """{"error":{"code":"forbidden","message":"Missing scope stash:read"}}""")
+        val e = error(client.stashPage(keys, 1))
         assertTrue(e is ArcError.MissingScope)
-        assertTrue(e.message, e.message.contains("hideout:read"))
+        assertTrue(e.message, e.message.contains("stash:read"))
     }
 
     @Test fun status403SuspendedSaysSo() = runBlocking {
@@ -120,7 +120,7 @@ class ArcTrackerClientTest {
 
     @Test fun messagesArePlainEnglish() {
         val all = listOf(
-            ArcError.MissingKeys, ArcError.BadKey, ArcError.MissingScope(ArcEndpoint.QUESTS, null),
+            ArcError.MissingKeys, ArcError.BadKey, ArcError.MissingScope(ArcEndpoint.STASH, null),
             ArcError.NoData(ArcEndpoint.STASH), ArcError.RateLimited(null), ArcError.Unavailable(null),
             ArcError.Offline, ArcError.Server(502), ArcError.Unreadable,
         )

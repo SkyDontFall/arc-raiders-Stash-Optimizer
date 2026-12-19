@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.stashoptimizer.core.model.OwnedFurniture
 import com.stashoptimizer.core.model.StateOps
+import com.stashoptimizer.core.paste.ItemMatcher
 import com.stashoptimizer.data.plan.PlanEngine
 import com.stashoptimizer.data.plan.PlanSnapshot
 import com.stashoptimizer.data.prefs.AppPrefs
@@ -42,8 +43,16 @@ class PlanViewModel @Inject constructor(
     fun keepAll(s: PlanSnapshot, id: String) = change("Always keep ${s.name(id)}", "Keeping all your ${s.name(id)}. Change it in Stash.") { StateOps.keepAll(it, id) }
 
     fun loadExample() = change("Example stash", "Example stash loaded. Replace it with yours any time.") { st ->
+        // The prototype wrote community ids (metal_parts); match them to the game data's (metal-parts).
+        val items = snapshot.value?.catalog?.items.orEmpty()
+        val matcher = ItemMatcher(items)
+        val inventory = LinkedHashMap<String, Int>()
+        for ((id, q) in EXAMPLE) {
+            val c = if (items.isEmpty()) id else matcher.matchId(id) ?: id
+            inventory[c] = (inventory[c] ?: 0) + q
+        }
         st.copy(
-            inventory = EXAMPLE,
+            inventory = inventory,
             capacity = 88,
             furniture = st.furniture.ifEmpty {
                 listOf("sturdy_shelf", "diner_cupboard", "battered_weapon_rack").mapIndexed { i, k -> OwnedFurniture(System.currentTimeMillis() + i, k) }
@@ -52,7 +61,7 @@ class PlanViewModel @Inject constructor(
     }
 
     companion object {
-        /** The prototype's example stash. */
+        /** The prototype's example stash, in the community's ids. */
         val EXAMPLE = mapOf(
             "metal_parts" to 187, "plastic_parts" to 94, "rubber_parts" to 112, "fabric" to 73, "chemicals" to 88, "wires" to 41,
             "electrical_components" to 24, "mechanical_components" to 19, "steel_spring" to 21, "duct_tape" to 17, "arc_alloy" to 23,

@@ -14,14 +14,13 @@ import com.stashoptimizer.data.arc.ArcSyncRepository
 import com.stashoptimizer.data.gamedata.GameDataRepository
 import com.stashoptimizer.data.gamedata.RefreshResult
 import com.stashoptimizer.data.prefs.SyncNetwork
-import com.stashoptimizer.data.state.StateRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Every 6 hours: pull the stash and progress from ARC Tracker and replace the saved stash. */
+/** Every 6 hours: pull the stash from ARC Tracker and replace the saved stash. */
 @HiltWorker
 class SyncWorker @AssistedInject constructor(
     @Assisted context: Context,
@@ -39,18 +38,16 @@ class SyncWorker @AssistedInject constructor(
     }
 }
 
-/** Weekly: re-download game data from GitHub when it changed. */
+/** Weekly: re-download game data from MetaForge and the community repository. */
 @HiltWorker
 class GameDataWorker @AssistedInject constructor(
     @Assisted context: Context,
     @Assisted params: WorkerParameters,
     private val gameData: GameDataRepository,
-    private val state: StateRepository,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         gameData.ensureLoaded()
-        val s = state.current()
-        return when (gameData.refresh(force = false, neededIds = s.inventory.keys + s.extraItems.keys)) {
+        return when (gameData.refresh()) {
             is RefreshResult.Failed -> Result.retry()
             else -> Result.success()
         }

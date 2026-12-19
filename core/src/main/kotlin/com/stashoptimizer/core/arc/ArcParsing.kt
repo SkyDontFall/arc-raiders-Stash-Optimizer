@@ -1,13 +1,11 @@
 package com.stashoptimizer.core.arc
 
-import com.stashoptimizer.core.plan.QuestState
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.longOrNull
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -30,15 +28,13 @@ data class ArcStashPage(
     val hasMore: Boolean?,
 )
 
-data class ArcProject(val id: String, val phasesDone: Int, val contributed: Map<String, Int>)
-
 /**
- * Lenient readers for ARC Tracker's v2 REST responses. The docs only fix the { data, meta } envelope, so every
+ * Lenient reader for ARC Tracker's v2 stash response (the only ARC Tracker endpoint the app calls). The docs only fix the { data, meta } envelope, so every
  * field is looked up under several likely names; anything unrecognised is skipped rather than failing.
  * The Debug screen shows the raw replies so these names can be checked against the real thing.
  */
 object ArcParsing {
-    private val LIST_KEYS = listOf("items", "stash", "data", "inventory", "results", "entries", "modules", "hideout", "quests", "projects", "list")
+    private val LIST_KEYS = listOf("items", "stash", "data", "inventory", "results", "entries", "list")
     private val ID_KEYS = listOf("id", "itemId", "item_id", "slug", "gameId", "game_id", "key")
     private val QTY_KEYS = listOf("quantity", "count", "qty", "amount", "stackCount", "stack_count", "total")
     private val CAPACITY_KEYS = listOf("capacity", "stashSize", "stash_size", "maxSlots", "max_slots", "totalSlots", "total_slots", "slotCount", "slot_count", "slots")
@@ -82,73 +78,6 @@ object ArcParsing {
         val time = deepTime(d) ?: meta?.let { deepTime(it) }
         val hasMore = listOfNotNull(d as? JsonObject, meta).firstNotNullOfOrNull { pagination(it) }
         return ArcStashPage(entries, capacity, time, hasMore)
-    }
-
-    /** Workshop module id to current level. Accepts a list of modules or an object of id -> level. */
-    fun hideoutLevels(root: JsonElement): Map<String, Int> {
-        val d = data(root)
-        val list = findList(d)
-        if (list != null) {
-            return list.mapNotNull { e ->
-                val o = e as? JsonObject ?: return@mapNotNull null
-                val id = o.firstString(listOf("id", "moduleId", "module_id", "module", "slug", "hideoutId", "key")) ?: return@mapNotNull null
-                val level = o.firstInt(listOf("level", "currentLevel", "current_level", "upgradeLevel", "upgrade_level")) ?: return@mapNotNull null
-                id to level
-            }.toMap()
-        }
-        val o = d as? JsonObject ?: return emptyMap()
-        return o.mapNotNull { (k, v) ->
-            when (v) {
-                is JsonPrimitive -> v.doubleOrNull?.toInt()?.let { k to it }
-                is JsonObject -> v.firstInt(listOf("level", "currentLevel", "current_level"))?.let { k to it }
-                else -> null
-            }
-        }.toMap()
-    }
-
-    /**
-     * Quest id to state. [assumeOpen] treats quests without a recognisable state as open: used for the
-     * filter=incomplete request, where everything returned is still to do.
-     */
-    fun questStates(root: JsonElement, assumeOpen: Boolean): Map<String, QuestState> =
-        findList(data(root)).orEmpty().mapNotNull { e ->
-            val o = e as? JsonObject ?: return@mapNotNull null
-            val id = o.firstString(listOf("id", "questId", "quest_id", "slug", "key")) ?: return@mapNotNull null
-            val completed = o.firstBool(listOf("completed", "isCompleted", "is_completed", "done"))
-            val status = o.firstString(listOf("status", "state", "progress"))?.lowercase()
-            val locked = o.firstBool(listOf("locked", "isLocked"))
-            val state = when {
-                completed == true || status in setOf("completed", "complete", "done", "finished") -> QuestState.COMPLETED
-                locked == true || status == "locked" -> QuestState.LOCKED
-                completed == false || status != null || assumeOpen -> QuestState.OPEN
-                else -> return@mapNotNull null
-            }
-            id to state
-        }.toMap()
-
-    fun projects(root: JsonElement): List<ArcProject> = findList(data(root)).orEmpty().mapNotNull { e ->
-        val o = e as? JsonObject ?: return@mapNotNull null
-        val id = o.firstString(listOf("id", "projectId", "project_id", "slug", "key")) ?: return@mapNotNull null
-        val phases = o["phases"] as? JsonArray
-        val done = o.firstInt(listOf("phasesCompleted", "completedPhases", "phases_completed", "completed_phases"))
-            ?: o.firstInt(listOf("currentPhase", "current_phase", "phase"))?.let { it - 1 }
-            ?: phases?.count { p -> (p as? JsonObject)?.firstBool(listOf("completed", "isCompleted", "done")) == true }
-            ?: return@mapNotNull null
-        val contributed = itemCounts(o["contributed"] ?: o["contributions"] ?: o["progressItems"])
-        ArcProject(id, done.coerceAtLeast(0), contributed)
-    }
-
-    /** Username or similar, for a friendly "Signed in as" line. */
-    fun username(root: JsonElement): String? = (data(root) as? JsonObject)?.firstString(listOf("username", "name", "displayName"))
-
-    private fun itemCounts(el: JsonElement?): Map<String, Int> = when (el) {
-        is JsonObject -> el.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.doubleOrNull?.toInt()?.let { k to it } }.toMap()
-        is JsonArray -> el.mapNotNull { x ->
-            val o = x as? JsonObject ?: return@mapNotNull null
-            val id = o.firstString(listOf("itemId", "item_id", "id")) ?: return@mapNotNull null
-            o.firstInt(QTY_KEYS)?.let { id to it }
-        }.toMap()
-        else -> emptyMap()
     }
 
     private fun pagination(o: JsonObject): Boolean? {

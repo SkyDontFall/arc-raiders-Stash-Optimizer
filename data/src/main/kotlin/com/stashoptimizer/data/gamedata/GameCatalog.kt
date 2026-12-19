@@ -35,6 +35,11 @@ data class GameCatalog(
 
     fun benchName(id: String): String = benches[id] ?: id.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
+    /** True when [d] holds the same game data (ignoring when it was built), so a refresh changed nothing. */
+    fun sameData(d: GameData): Boolean =
+        items == d.items.map { it.toItem() }.sortedBy { it.id } && benches == d.benches && modules == d.modules &&
+            quests == d.quests && projects == d.projects
+
     /** Game items plus placeholders for stash items game data doesn't know yet (game data wins). */
     fun withExtras(extra: Map<String, ExtraItem>): List<Item> {
         if (extra.isEmpty()) return items

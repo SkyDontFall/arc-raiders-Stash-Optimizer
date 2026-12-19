@@ -47,10 +47,13 @@ class GoldenPrototypeTest {
             val e = sc.jsonObject["expected"]!!.jsonObject
             val reserve = Reserve.compute(
                 keep = s["keep"].intMap(),
-                tickedGoals = (s["goals"] as? JsonArray).orEmpty().mapNotNull { goals[it.jsonPrimitive.content] },
-                arcNeeds = s["atNeed"].intMap(),
-                useArcNeeds = (s["useAT"] as? JsonPrimitive)?.boolean ?: true,
-            )
+                activeGoals = (s["goals"] as? JsonArray).orEmpty().mapNotNull { goals[it.jsonPrimitive.content] },
+            ).toMutableMap()
+            // The prototype also kept ARC Tracker's progress needs (the larger of the two). The app no longer reads
+            // progress from ARC Tracker, but the optimizer must still match the prototype on the same reserve.
+            if ((s["useAT"] as? JsonPrimitive)?.boolean != false) {
+                for ((id, q) in s["atNeed"].intMap()) if (q > 0) reserve[id] = maxOf(reserve[id] ?: 0, q)
+            }
             val input = PlanInput(
                 items = items,
                 inventory = s["inv"].intMap(),

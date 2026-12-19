@@ -10,8 +10,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlin.math.max
 
-/** Matches typed or pasted names to item ids, like matchId() in the prototype. */
-class ItemMatcher(private val items: List<Item>) {
+/**
+ * Matches ids and names from elsewhere (ARC Tracker's stash, the community data, pasted lists, older saved data)
+ * to item ids, like matchId() in the prototype.
+ *
+ * Item ids are MetaForge's (`metal-parts`); ARC Tracker and the community data write `metal_parts`, and about a
+ * hundred items have different ids altogether (`anvil_blueprint` is `anvil-recipe`), which the name steps catch.
+ *
+ * @param overrides choices made by hand: a foreign id, or [nameKey] of a name, to the item id it means.
+ */
+class ItemMatcher(private val items: List<Item>, private val overrides: Map<String, String> = emptyMap()) {
     private val ids = items.mapTo(HashSet()) { it.id }
     private val byName = LinkedHashMap<String, String>().apply {
         for (it in items) {
@@ -19,16 +27,24 @@ class ItemMatcher(private val items: List<Item>) {
             putIfAbsent(norm(it.id.replace('_', ' ')), it.id)
         }
     }
+    /** Ids and names with every space and punctuation mark taken out: `combat_mk1` and `combat-mk-1` both read combatmk1. */
+    private val byCompactId = HashMap<String, String>().apply { for (it in items) putIfAbsent(compact(it.id), it.id) }
+    private val byCompactName = HashMap<String, String>().apply { for (it in items) putIfAbsent(compact(it.name), it.id) }
 
-    /** Exact id, then exact name, then plural-insensitive name, then at least 60% word overlap. */
+    /**
+     * Your own choice first, then the exact id (also with `_` and `-` swapped, and known renames), then exact
+     * name, then plural-insensitive name, then at least 60% word overlap.
+     */
     fun match(id: String?, name: String?): String? {
-        if (!id.isNullOrBlank() && id in ids) return id
+        overrideFor(id, name)?.let { return it }
+        if (!id.isNullOrBlank()) exactId(id)?.let { return it }
         if (!id.isNullOrBlank()) byName[norm(id.replace('_', ' '))]?.let { return it }
         val n = norm(name ?: id)
         if (n.isEmpty()) return null
         byName[n]?.let { return it }
         val s = depluralize(n)
         for ((k, v) in byName) if (depluralize(k) == s) return v
+        byCompactName[compact(n)]?.let { return it }
         var best: String? = null
         var bestScore = 0.0
         val tw = n.split(' ').toSet()
@@ -41,12 +57,45 @@ class ItemMatcher(private val items: List<Item>) {
         return if (bestScore >= 0.6) best else null
     }
 
+    /** For a foreign id with no name, such as a community cost list or older saved data. */
+    fun matchId(id: String): String? = match(id, null)
+
+    private fun overrideFor(id: String?, name: String?): String? {
+        val byId = id?.takeIf { it.isNotBlank() }?.let { overrides[it] }
+        val byName = name?.takeIf { it.isNotBlank() }?.let { overrides[nameKey(it)] }
+        return (byId ?: byName)?.takeIf { it in ids }
+    }
+
+    private fun exactId(id: String): String? = when {
+        id in ids -> id
+        ALIASES[id]?.let { it in ids } == true -> ALIASES.getValue(id)
+        id.replace('_', '-') in ids -> id.replace('_', '-')
+        id.replace('-', '_') in ids -> id.replace('-', '_')
+        else -> byCompactId[compact(id)]
+    }
+
     companion object {
         private val NON_ALNUM = Regex("[^a-z0-9]+")
         private val PLURAL_S = Regex("s\\b")
         fun norm(s: String?): String =
             (s ?: "").lowercase().replace("&", "and").replace(NON_ALNUM, " ").trim()
         private fun depluralize(s: String) = s.replace(PLURAL_S, "")
+        private fun compact(s: String) = norm(s).replace(" ", "")
+
+        /** The [overrides] key for a choice made for a name that came without an id. */
+        fun nameKey(name: String) = "name:" + norm(name)
+
+        /**
+         * ARC Tracker and community ids whose MetaForge item has neither the same id nor the same name. The
+         * three Colorful Shoes share one name in MetaForge and differ only by rarity.
+         */
+        val ALIASES = mapOf(
+            "aphelion" to "aphelion-rifle",
+            "rascal_i" to "rascal",
+            "colorful_shoes_red" to "colorful-shoes-rare",
+            "colorful_shoes_green" to "colorful-shoes-epic",
+            "colorful_shoes_silver" to "colorful-shoes",
+        )
     }
 }
 

@@ -6,8 +6,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.stashoptimizer.core.model.UserState
 import com.stashoptimizer.data.arc.ArcTrackerClient
 import com.stashoptimizer.data.db.StashDatabase
+import com.stashoptimizer.data.gamedata.CommunityGameData
 import com.stashoptimizer.data.gamedata.GameDataRepository
-import com.stashoptimizer.data.gamedata.GitHubGameData
+import com.stashoptimizer.data.gamedata.MetaForgeClient
+import com.stashoptimizer.data.keys.SecureKeyStore
 import com.stashoptimizer.data.prefs.AppPrefs
 import com.stashoptimizer.data.state.StateRepository
 import kotlinx.coroutines.CoroutineScope
@@ -28,7 +30,17 @@ class TestEnv(baseUrl: String = "https://arctracker.invalid/") {
     val arc = ArcTrackerClient(Retrofit.Builder().baseUrl(baseUrl).client(http).build())
     val prefs = AppPrefs(context)
     val state = StateRepository(db, scope)
-    val gameData = GameDataRepository(context, db, GitHubGameData(http), arc, prefs)
+    val keys = SecureKeyStore(context)
+    val metaForge = MetaForgeClient(http, keys)
+    val community = CommunityGameData(http)
+    val gameData = GameDataRepository(context, db, metaForge, community, state, prefs)
+
+    /** Points MetaForge and GitHub at a fake server. */
+    fun useFakeServers(base: String) {
+        metaForge.baseUrl = base.trimEnd('/') + "/api/arc-raiders"
+        community.apiBase = base.trimEnd('/') + "/github-api"
+        community.rawBase = base.trimEnd('/') + "/github-raw"
+    }
 
     /** Waits (up to 5 s) until the shared state satisfies [check]. */
     suspend fun awaitState(check: (UserState) -> Boolean): UserState =

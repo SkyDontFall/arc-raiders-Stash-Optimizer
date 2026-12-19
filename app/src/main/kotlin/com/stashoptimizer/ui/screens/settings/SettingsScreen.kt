@@ -38,15 +38,16 @@ import com.stashoptimizer.data.arc.ArcSyncRepository
 import com.stashoptimizer.data.backup.BackupManager
 import com.stashoptimizer.data.gamedata.GameCatalog
 import com.stashoptimizer.data.gamedata.GameDataRepository
+import com.stashoptimizer.data.gamedata.MetaForgeClient
 import com.stashoptimizer.data.gamedata.RefreshResult
-import com.stashoptimizer.data.keys.ArcKey
+import com.stashoptimizer.data.keys.ApiKey
 import com.stashoptimizer.data.keys.KeyStatus
 import com.stashoptimizer.data.keys.SecureKeyStore
 import com.stashoptimizer.data.prefs.AppPrefs
 import com.stashoptimizer.data.prefs.AppSettings
 import com.stashoptimizer.data.prefs.SyncNetwork
-import com.stashoptimizer.data.state.StateRepository
 import com.stashoptimizer.data.work.WorkScheduler
+import com.stashoptimizer.ui.common.MetaForgeCredit
 import com.stashoptimizer.ui.common.Muted
 import com.stashoptimizer.ui.common.SwitchRow
 import com.stashoptimizer.ui.common.UiMessages
@@ -82,10 +83,10 @@ class SettingsViewModel @Inject constructor(
     private val keys: SecureKeyStore,
     private val sync: ArcSyncRepository,
     private val gameData: GameDataRepository,
+    private val metaForge: MetaForgeClient,
     private val prefs: AppPrefs,
     private val scheduler: WorkScheduler,
     private val backup: BackupManager,
-    private val state: StateRepository,
     private val messages: UiMessages,
 ) : ViewModel() {
     val keyStatus: StateFlow<KeyStatus> = keys.status.stateIn(viewModelScope, SharingStarted.Eagerly, KeyStatus(null, null))
@@ -93,21 +94,21 @@ class SettingsViewModel @Inject constructor(
     val catalog: StateFlow<GameCatalog?> = gameData.catalogFlow
     val refreshProgress: StateFlow<String?> = gameData.progress
 
-    private val _checks = MutableStateFlow<Map<ArcKey, KeyCheck>>(emptyMap())
+    private val _checks = MutableStateFlow<Map<ApiKey, KeyCheck>>(emptyMap())
     /** Per-key result of the last Save, Test or Remove, in plain English. */
-    val checks: StateFlow<Map<ArcKey, KeyCheck>> = _checks.asStateFlow()
+    val checks: StateFlow<Map<ApiKey, KeyCheck>> = _checks.asStateFlow()
     private val _editError = MutableStateFlow<String?>(null)
     /** Why the key typed in the edit dialog can't be saved. */
     val editError: StateFlow<String?> = _editError.asStateFlow()
     private val _refreshMessage = MutableStateFlow<String?>(null)
     val refreshMessage: StateFlow<String?> = _refreshMessage.asStateFlow()
 
-    private fun check(k: ArcKey, c: KeyCheck) { _checks.value = _checks.value + (k to c) }
+    private fun check(k: ApiKey, c: KeyCheck) { _checks.value = _checks.value + (k to c) }
 
     fun clearEditError() { _editError.value = null }
 
     /** Checks and saves a key; [onSaved] closes the dialog. */
-    fun saveKey(k: ArcKey, value: String, onSaved: () -> Unit) = viewModelScope.launch {
+    fun saveKey(k: ApiKey, value: String, onSaved: () -> Unit) = viewModelScope.launch {
         val problem = keys.validate(k, value)
         if (problem != null) { _editError.value = problem; return@launch }
         runCatching { keys.save(k, value) }
@@ -115,20 +116,27 @@ class SettingsViewModel @Inject constructor(
                 _editError.value = null
                 check(k, KeyCheck.Untested)
                 onSaved()
-                // Test straight away when both keys are there.
-                if (keyStatus.value.complete || keys.keys() != null) test(k)
+                // Test straight away: the MetaForge key alone, the ARC Tracker keys once both are there.
+                if (k == ApiKey.METAFORGE || keyStatus.value.complete || keys.keys() != null) test(k)
             }
             .onFailure { _editError.value = "The key couldn't be stored securely on this phone. Try again." }
     }
 
-    fun test(k: ArcKey) = viewModelScope.launch {
-        ArcKey.entries.forEach { check(it, KeyCheck.Testing) }
+    fun test(k: ApiKey) = viewModelScope.launch {
+        if (k == ApiKey.METAFORGE) {
+            check(k, KeyCheck.Testing)
+            val key = keys.metaForgeKey()
+            val problem = if (key == null) "Add the key first." else metaForge.test(key)
+            check(k, if (problem == null) KeyCheck.Ok("Works. MetaForge accepted this key.") else KeyCheck.Failed(problem))
+            return@launch
+        }
+        ARC_KEYS.forEach { check(it, KeyCheck.Testing) }
         val r = sync.testKeys()
         // ARC Tracker checks both keys together, so the result applies to both.
-        ArcKey.entries.forEach { check(it, if (r.ok) KeyCheck.Ok(r.message) else KeyCheck.Failed(r.message)) }
+        ARC_KEYS.forEach { check(it, if (r.ok) KeyCheck.Ok(r.message) else KeyCheck.Failed(r.message)) }
     }
 
-    fun clearKey(k: ArcKey, onDone: () -> Unit) = viewModelScope.launch {
+    fun clearKey(k: ApiKey, onDone: () -> Unit) = viewModelScope.launch {
         keys.clear(k)
         check(k, KeyCheck.Untested)
         onDone()
@@ -136,9 +144,8 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshGameData() = viewModelScope.launch {
         _refreshMessage.value = null
-        val s = state.current()
-        _refreshMessage.value = when (val r = gameData.refresh(force = true, neededIds = s.inventory.keys + s.extraItems.keys)) {
-            is RefreshResult.Updated -> "Game data updated: ${fmt(r.items)} items" + if (r.filledFromArcTracker > 0) ", ${r.filledFromArcTracker} filled in from ARC Tracker." else "."
+        _refreshMessage.value = when (val r = gameData.refresh()) {
+            is RefreshResult.Updated -> "Game data updated: ${fmt(r.items)} items and ${fmt(r.quests)} quests."
             RefreshResult.AlreadyCurrent -> "You already have the latest game data."
             is RefreshResult.Failed -> r.message
         }
@@ -195,7 +202,7 @@ fun SettingsScreen(
     val refreshMessage by viewModel.refreshMessage.collectAsStateWithLifecycle()
     val checks by viewModel.checks.collectAsStateWithLifecycle()
     val editError by viewModel.editError.collectAsStateWithLifecycle()
-    var editing by remember { mutableStateOf<ArcKey?>(null) }
+    var editing by remember { mutableStateOf<ApiKey?>(null) }
     val list = rememberLazyListState()
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         uri?.let(viewModel::exportTo)
@@ -222,20 +229,21 @@ fun SettingsScreen(
                     Text("Welcome to Stash Optimizer", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Muted(
                         "To load your stash from ARC Tracker, add two keys below. They're encrypted on this phone and never leave it except " +
-                            "to talk to ARC Tracker. You can also skip this and paste or type your stash instead.",
+                            "to talk to ARC Tracker. You can also skip this and paste or type your stash instead. Game data comes from MetaForge " +
+                            "and needs no key.",
                     )
                     StashButton("Continue to the app", onClick = { viewModel.finishFirstLaunch(onDone) }, kind = ButtonKind.Tonal, modifier = Modifier.fillMaxWidth())
                 }
             }
 
             item { SectionHeader("ARC Tracker keys", eyebrow = "Keys") }
-            item { Muted("Keys are encrypted with Android's secure key storage and only the last 4 characters are ever shown. They're not included in backups.") }
-            ArcKey.entries.forEach { k ->
+            item { Muted("ARC Tracker is only used to load your stash. Keys are encrypted with Android's secure key storage and only the last 4 characters are ever shown. They're not included in backups.") }
+            ARC_KEYS.forEach { k ->
                 item(key = k.name) {
                     KeyCard(
                         label = k.label,
                         hint = KEY_HELP.getValue(k),
-                        last4 = if (k == ArcKey.APP) status.appKeyLast4 else status.personalKeyLast4,
+                        last4 = status.last4(k),
                         check = checks[k] ?: KeyCheck.Untested,
                         onEdit = { viewModel.clearEditError(); editing = k },
                         onTest = { viewModel.test(k) },
@@ -244,6 +252,17 @@ fun SettingsScreen(
             }
             if (firstLaunch && status.complete) item {
                 StashButton("Done, take me to the app", onClick = { viewModel.finishFirstLaunch(onDone) }, modifier = Modifier.fillMaxWidth())
+            }
+            item { SectionHeader("MetaForge key", eyebrow = "Optional") }
+            item(key = ApiKey.METAFORGE.name) {
+                KeyCard(
+                    label = ApiKey.METAFORGE.label,
+                    hint = KEY_HELP.getValue(ApiKey.METAFORGE),
+                    last4 = status.metaForgeLast4,
+                    check = checks[ApiKey.METAFORGE] ?: KeyCheck.Untested,
+                    onEdit = { viewModel.clearEditError(); editing = ApiKey.METAFORGE },
+                    onTest = { viewModel.test(ApiKey.METAFORGE) },
+                )
             }
 
             item { SectionHeader("Background sync", eyebrow = "Sync") }
@@ -272,9 +291,13 @@ fun SettingsScreen(
                 HudPanel {
                     catalog?.let { c ->
                         Text("${fmt(c.items.size)} items, ${c.goals.size} upgrades, projects and quests", style = MaterialTheme.typography.bodyLarge)
-                        Muted("From ${c.source}" + (if (c.builtAt.isNotBlank()) ", built ${c.builtAt}" else "") + if (c.fromBundle) " (the copy that came with the app)." else ".")
+                        Muted(
+                            "Items, recipes, recycling and quests from MetaForge; workshop and project costs from the community data on GitHub. " +
+                                (if (c.builtAt.isNotBlank()) "Built ${c.builtAt}" else "Built") +
+                                if (c.fromBundle) " (the copy that came with the app)." else ".",
+                        )
                     }
-                    settings.lastGameDataCheck?.let { Muted("Checked for updates ${ago(it)}. It checks weekly on Wi-Fi.") }
+                    settings.lastGameDataCheck?.let { Muted("Last downloaded ${ago(it)}. It refreshes weekly on Wi-Fi.") }
                     StashButton(
                         progress ?: "Refresh game data now",
                         onClick = viewModel::refreshGameData,
@@ -284,6 +307,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     refreshMessage?.let { Muted(it) }
+                    MetaForgeCredit()
                 }
             }
 
@@ -301,7 +325,7 @@ fun SettingsScreen(
             item { SectionHeader("Help", eyebrow = "Debug") }
             item {
                 HudPanel {
-                    Muted("See exactly what ARC Tracker sends back. Useful if a sync looks wrong. Keys are never shown.")
+                    Muted("See exactly what ARC Tracker and MetaForge send back. Useful if a sync or an item looks wrong. Keys are never shown.")
                     StashButton("Open the debug screen", onClick = onOpenDebug, kind = ButtonKind.Ghost)
                 }
             }
@@ -310,7 +334,7 @@ fun SettingsScreen(
     editing?.let { k ->
         KeyEditDialog(
             key = k,
-            isSet = (if (k == ArcKey.APP) status.appKeyLast4 else status.personalKeyLast4) != null,
+            isSet = status.last4(k) != null,
             error = editError,
             onDismiss = { editing = null },
             onSave = { v -> viewModel.saveKey(k, v) { editing = null } },
@@ -319,15 +343,19 @@ fun SettingsScreen(
     }
 }
 
+private val ARC_KEYS = listOf(ApiKey.APP, ApiKey.PERSONAL)
+
 private val KEY_HELP = mapOf(
-    ArcKey.APP to "On arctracker.io, open the Developer Dashboard and register an app. It starts arc_k1_.",
-    ArcKey.PERSONAL to "On arctracker.io, open Settings > Developer Access. Tick stash:read, hideout:read, quests:read, " +
-        "projects:read and blueprints:read. It starts arc_u1_.",
+    ApiKey.APP to "On arctracker.io, open the Developer Dashboard and register an app. It starts arc_k1_.",
+    ApiKey.PERSONAL to "On arctracker.io, open Settings > Developer Access and make a key with only stash:read ticked: " +
+        "that's all the app reads. It starts arc_u1_.",
+    ApiKey.METAFORGE to "Not needed. Without it MetaForge allows 20 requests a minute, which a refresh fits in. " +
+        "To add one, create it on your profile page at metaforge.app.",
 )
 
 @Composable
 private fun KeyEditDialog(
-    key: ArcKey,
+    key: ApiKey,
     isSet: Boolean,
     error: String?,
     onDismiss: () -> Unit,
@@ -348,7 +376,7 @@ private fun KeyEditDialog(
             value = value,
             onValueChange = { value = it.trim() },
             label = "Paste the key",
-            placeholder = "${key.prefix}…",
+            placeholder = if (key.prefix.isNotEmpty()) "${key.prefix}…" else "Your key",
             secret = true,
             mono = true,
             error = error,

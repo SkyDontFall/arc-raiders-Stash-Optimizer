@@ -86,8 +86,12 @@ data class OwnedFurnitureEntity(@PrimaryKey val id: Long, val typeKey: String, v
 @Entity(tableName = "bench_levels")
 data class BenchLevelEntity(@PrimaryKey val benchId: String, val level: Int)
 
-@Entity(tableName = "arc_needs")
-data class ArcNeedEntity(@PrimaryKey val itemId: String, val qty: Int)
+@Entity(tableName = "done_goals")
+data class DoneGoalEntity(@PrimaryKey val goalId: String)
+
+/** A stash item matched by hand: an ARC Tracker id (or "name:…") to the item it means. */
+@Entity(tableName = "id_overrides")
+data class IdOverrideEntity(@PrimaryKey val foreignKey: String, val itemId: String)
 
 @Entity(tableName = "extra_items")
 data class ExtraItemEntity(
@@ -103,10 +107,9 @@ data class UserSettingsEntity(
     @PrimaryKey val id: Int = 0,
     val capacity: Int,
     val includeGear: Boolean,
-    val useArcNeeds: Boolean,
 )
 
-/** One ARC Tracker sync, kept as a snapshot with its timestamp. */
+/** One ARC Tracker stash sync, kept as a snapshot with its timestamp. */
 @Entity(tableName = "sync_snapshots")
 data class SyncSnapshotEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -114,6 +117,4 @@ data class SyncSnapshotEntity(
     val readFromGameAt: Long?,
     val capacity: Int?,
     val stash: Map<String, Int>,
-    val moduleLevels: Map<String, Int>,
-    val needs: Map<String, Int>,
 )

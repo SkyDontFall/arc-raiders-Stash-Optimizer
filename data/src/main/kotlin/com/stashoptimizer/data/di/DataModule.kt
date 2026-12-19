@@ -3,6 +3,7 @@ package com.stashoptimizer.data.di
 import android.content.Context
 import androidx.room.Room
 import androidx.work.WorkManager
+import com.stashoptimizer.data.db.MIGRATION_1_2
 import com.stashoptimizer.data.db.StashDatabase
 import dagger.Module
 import dagger.Provides
@@ -32,9 +33,9 @@ object DataModule {
 
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): StashDatabase =
-        Room.databaseBuilder(context, StashDatabase::class.java, StashDatabase.NAME).build()
+        Room.databaseBuilder(context, StashDatabase::class.java, StashDatabase.NAME).addMigrations(MIGRATION_1_2).build()
 
-    /** No logging interceptor on purpose: requests carry the ARC Tracker keys. */
+    /** No logging interceptor on purpose: requests carry the ARC Tracker keys and the MetaForge key. */
     @Provides @Singleton @Named("plain")
     fun okHttp(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
