@@ -3,7 +3,8 @@ package app.stashopt.core
 import kotlinx.serialization.json.*
 
 data class StashEntry(val id: String?, val name: String?, val type: String?, val qty: Int)
-data class StashPage(val entries: List<StashEntry>, val capacity: Int?, val hasMore: Boolean, val skippedResearch: Int)
+/** [used] is how many slots ARC Tracker says are in use (its own count), when it says. */
+data class StashPage(val entries: List<StashEntry>, val capacity: Int?, val hasMore: Boolean, val skippedResearch: Int, val used: Int? = null)
 
 /**
  * Lenient reader for ARC Tracker's GET /api/v2/user/stash. The docs only say the envelope is
@@ -32,14 +33,19 @@ object ArcTrackerParser {
             if (id == null && name == null) null else StashEntry(id, name, type?.let { Limits.name(it) }, Limits.qty(q ?: 1.0))
         }
         val meta = root["meta"] as? JsonObject
-        val totals = dataObj?.obj("totals")
+        val totals = dataObj?.obj("totals") ?: root.obj("totals") ?: meta?.obj("totals")
+        val stashObj = dataObj?.obj("stash")
         val capRaw = dataObj?.num("capacity", "stashSize", "stash_size", "slots", "maxSlots")
-            ?: totals?.num("capacity", "slots") ?: dataObj?.obj("stash")?.num("capacity") ?: meta?.num("capacity")
+            ?: totals?.num("capacity", "slots", "maxSlots", "max_slots") ?: stashObj?.num("capacity") ?: meta?.num("capacity")
         val capacity = capRaw?.takeIf { it.isFinite() && it >= 1 }?.let { Limits.slots(it) }
+        val usedRaw = totals?.num("stacks", "usedSlots", "used_slots", "used", "slotsUsed")
+            ?: dataObj?.num("usedSlots", "used_slots", "slotsUsed") ?: stashObj?.num("used", "usedSlots", "stacks")
+            ?: meta?.num("usedSlots", "used_slots")
+        val used = usedRaw?.takeIf { it.isFinite() && it >= 0 }?.let { kotlin.math.floor(it).toInt().coerceAtMost(Limits.MAX_SLOTS * 3) }
         val pag = dataObj?.obj("pagination") ?: meta?.obj("pagination") ?: meta
         val hasNext = pag?.bool("hasNextPage", "has_more", "hasMore")
             ?: pag?.num("totalPages", "total_pages", "last_page")?.let { page < it }
             ?: (items.size >= perPage)
-        return StashPage(entries, capacity, hasNext && items.isNotEmpty(), skipped)
+        return StashPage(entries, capacity, hasNext && items.isNotEmpty(), skipped, used)
     }
 }

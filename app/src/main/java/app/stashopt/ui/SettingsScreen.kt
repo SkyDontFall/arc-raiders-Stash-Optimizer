@@ -45,6 +45,8 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
             }
         }
         Text("ARC Tracker", style = MaterialTheme.typography.titleLarge)
+        val profiles by vm.profiles.collectAsStateWithLifecycle()
+        if (profiles.many) Text("Showing the keys for ${profiles.activeProfile.name}. The app key is shared; each account has its own API key.", style = MaterialTheme.typography.bodySmall)
         ArcStatusCard(vm, onFix = fix)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ fix(1) }) { Text("Guided setup") }
@@ -53,12 +55,16 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
         Text("Keys are encrypted with the phone's secure key storage, shown only as their last 4 characters, and never included in backups.", style = MaterialTheme.typography.bodySmall)
         KeyCard(vm, KeyKind.ARC_APP, "Made on arctracker.io: Settings → Developer access → \"Want to build an app?\" opens the DEVELOPER APPS page → Register app. Starts arc_k1_.", keys[KeyKind.ARC_APP], null)
         KeyCard(vm, KeyKind.ARC_USER, "Made on arctracker.io: Settings → Developer access → Create API key, with only Stash ticked. Starts arc_u1_.", keys[KeyKind.ARC_USER], null)
+        AccountsSection(vm)
+
         SectionTitle("MetaForge (optional)")
         KeyCard(vm, KeyKind.METAFORGE, "Optional: metaforge.app → your profile page. Only raises the request limit.", keys[KeyKind.METAFORGE], tests[KeyKind.METAFORGE])
 
         SectionTitle("Game data")
         GameDataStatusCard(vm)
         MetaForgeCredit()
+
+        UsedCountGap(vm)
 
         SectionTitle("Background sync")
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -69,10 +75,11 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
             Text("Only on Wi-Fi (unmetered networks)", Modifier.weight(1f))
             Switch(s.bgUnmetered, { vm.setBgSync(s.bgSync, it) }, enabled = s.bgSync)
         }
-        Text("Background sync replaces the stash list with what ARC Tracker has, leaving out items it can't match.", style = MaterialTheme.typography.bodySmall)
+        Text("Background sync replaces the stash list with what ARC Tracker has, leaving out items it can't match." +
+            (if (profiles.many) " It syncs every account that has an API key." else ""), style = MaterialTheme.typography.bodySmall)
 
         SectionTitle("Backup")
-        Text("Saves your stash, goals, furniture and choices to a file you pick. Keys are never included.", style = MaterialTheme.typography.bodySmall)
+        Text("Saves every account's stash, goals, furniture and choices to a file you pick. Keys are never included.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             Button({ exportLauncher.launch("stash-optimizer-backup.json") }) { Text("Back up") }
             OutlinedButton({ importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("Restore") }
@@ -86,9 +93,12 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
             onDismissRequest = vm::cancelRestore,
             title = { Text("Restore this backup?") },
             text = {
-                Text("Saved ${if (p.savedAt > 0) DateFormat.getDateTimeInstance().format(Date(p.savedAt)) else "at an unknown time"}.\n" +
+                val saved = "Saved ${if (p.savedAt > 0) DateFormat.getDateTimeInstance().format(Date(p.savedAt)) else "at an unknown time"}.\n"
+                Text(if (p.profiles.isEmpty()) saved +
                     "${p.state.inv.size} item types in the stash, ${p.state.goals.size} goals ticked, ${p.state.furn.size} furniture pieces, stash size ${p.state.slots}.\n\n" +
-                    "This replaces what's in the app now. You can undo it right after.")
+                    "This replaces what's in the open account now. You can undo it right after."
+                else saved + p.profiles.joinToString("\n") { "${it.name}: ${it.state.inv.size} item types, stash size ${it.state.slots}" } +
+                    "\n\nThis replaces every account in the app now, and can't be undone. API keys of accounts in the backup are kept; you'll need to add keys for any new ones.")
             },
             confirmButton = { TextButton(vm::confirmRestore) { Text("Restore") } },
             dismissButton = { TextButton(vm::cancelRestore) { Text("Cancel") } },
@@ -138,6 +148,23 @@ fun DebugScreen(vm: MainViewModel) {
         for ((k, v) in raw) {
             Text(k, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
             Text(v, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace))
+        }
+    }
+}
+
+/** When the app's own used-slot count and ARC Tracker's are far apart, show both. */
+@Composable
+private fun UsedCountGap(vm: MainViewModel) {
+    val s by vm.state.collectAsStateWithLifecycle()
+    val c by vm.computed.collectAsStateWithLifecycle()
+    val p = c?.plan ?: return
+    if (!app.stashopt.core.StashSize.countsDiffer(s, p.before)) return
+    SectionTitle("Used slots")
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp)) {
+            Text("ARC Tracker counts ${fmt(s.arcUsed)} slots in use; the app counts ${fmt(p.before)}.", fontWeight = FontWeight.SemiBold)
+            Text(if (s.arcUsed > p.before) "Usually some items weren't matched to game data, so the app left them out. The Plan uses ARC Tracker's number. Updating game data and syncing again often closes the gap."
+                else "Usually a stack size changed in a patch. The Plan uses ARC Tracker's number. Updating game data often closes the gap.", style = MaterialTheme.typography.bodySmall)
         }
     }
 }

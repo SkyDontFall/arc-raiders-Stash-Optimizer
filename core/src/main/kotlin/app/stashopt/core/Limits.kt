@@ -71,6 +71,11 @@ object StateSanitizer {
             manualMatches = s.manualMatches.entries.filter { Limits.validId(it.value) && it.key.length <= 200 }
                 .take(2000).associate { it.key to it.value },
             lastSync = s.lastSync.coerceAtLeast(0),
+            slotsFrom = s.slotsFrom.takeIf { it == StashSize.FROM_ARC || it == StashSize.FROM_YOU } ?: "",
+            slotsAt = s.slotsAt.coerceAtLeast(0),
+            stashLevel = s.stashLevel.coerceIn(0, StashSize.MAX_LEVEL),
+            expeditions = s.expeditions.coerceIn(0, StashSize.MAX_EXPEDITIONS),
+            arcUsed = s.arcUsed.coerceIn(0, Limits.MAX_SLOTS * 3),
         )
     }
 }

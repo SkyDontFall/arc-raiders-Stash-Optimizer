@@ -22,11 +22,14 @@ import kotlinx.coroutines.flow.*
 
 data class Msg(val text: String, val undo: Boolean = false)
 
-data class Review(val source: String, val rows: List<ReviewRow>, val capacity: Int?) {
+data class Review(val source: String, val rows: List<ReviewRow>, val capacity: Int?, val used: Int? = null) {
     val unmatched get() = rows.count { it.matched == null }
 }
 
-data class Computed(val plan: Plan, val grid: List<Optimizer.Cell>)
+data class Computed(val plan: Plan, val mapNow: StashMap, val mapAfter: StashMap)
+
+/** One account in the switcher: its name, how full its stash is and when it last synced. */
+data class ProfileSummary(val id: String, val name: String, val used: Int, val slots: Int, val lastSync: Long, val active: Boolean)
 
 /** The game data banner at the top of every screen. */
 data class DataBanner(val text: String, val state: State) {
@@ -44,7 +47,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val computed: StateFlow<Computed?> = combine(repo.data, repo.state) { d, s -> d to s }
         .mapLatest { (d, s) ->
             if (d == null) null else withContext(Dispatchers.Default) {
-                val o = Optimizer(d); val p = o.plan(s); Computed(p, o.grid(s, p))
+                val o = Optimizer(d); val p = o.plan(s); Computed(p, o.map(s, p, after = false), o.map(s, p, after = true))
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -61,6 +64,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val keysWereReset = MutableStateFlow(false)
     val debugRaw = MutableStateFlow<Map<String, String>>(emptyMap())
     private var lastStashRaw = ""
+
+    val profiles: StateFlow<ProfileList> = repo.profiles
+    /** Every account with its stash use, for the switcher sheet and Settings. Filled by [loadProfileSummaries]. */
+    val profileSummaries = MutableStateFlow<List<ProfileSummary>>(emptyList())
 
     val refreshStatus: StateFlow<RefreshStatus> = repo.refreshStatus
     /** What the current game data has, counted. Null until it has loaded. */
@@ -87,7 +94,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun say(t: String, undo: Boolean = false) { _msgs.tryEmit(Msg(t, undo)) }
 
     private fun change(msg: String? = null, record: Boolean = true, fn: (AppState) -> AppState) = viewModelScope.launch {
-        repo.update(record, fn)
+        repo.update(record = record, fn = fn)
         if (msg != null) say(msg, undo = record)
         try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {}
     }
@@ -146,7 +153,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleDone(id: String) = change { s -> s.copy(done = if (id in s.done) s.done - id else s.done + id) }
 
     // ---- Storage ----
-    fun setSlots(n: Int) = change { s -> s.copy(slots = Limits.slots(n)) }
+    /** A stash size set by hand, from the level and expeditions picker or the number box (level null). */
+    fun setStashSize(slots: Int, level: Int?, expeditions: Int?) =
+        change("Stash size set to ${Limits.slots(slots)} slots") { s -> StashSize.setByHand(s, slots, level, expeditions, System.currentTimeMillis()) }
     fun setBench(b: String, level: Int?) = change { s -> s.copy(bench = if (level == null) s.bench - b else s.bench + (b to level)) }
 
     /** Sets a station's level and marks its upgrades up to that level as done (and later ones as not done). */
@@ -181,7 +190,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val r = repo.fetchStash()
             lastStashRaw = r.raw
-            review.value = Review("ARC Tracker", r.rows, r.capacity)
+            review.value = Review("ARC Tracker", r.rows, r.capacity, r.used)
             setConn(true, "Connected: ${r.rows.size} item types found in your stash.")
             hideoutNote.value = repo.syncHideout()
         } catch (e: Exception) {
@@ -203,7 +212,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun applyReview(replace: Boolean) {
         val r = review.value ?: return
         viewModelScope.launch {
-            repo.applyRows(r.rows, replace, r.capacity, fromSync = r.source == "ARC Tracker")
+            repo.applyRows(r.rows, replace, r.capacity, fromSync = r.source == "ARC Tracker", used = r.used)
             review.value = null
             say(if (replace) "Stash replaced" else "Added to your stash", undo = true)
             try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {}
@@ -347,11 +356,83 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun confirmRestore() { val r = restorePreview.value ?: return
         viewModelScope.launch {
-            repo.restore(r.state); restorePreview.value = null; say("Backup restored", undo = true)
+            repo.restore(r); restorePreview.value = null
+            say(if (r.profiles.isEmpty()) "Backup restored" else "Backup restored: ${r.profiles.size} account${if (r.profiles.size == 1) "" else "s"}", undo = r.profiles.isEmpty())
+            if (r.profiles.isNotEmpty()) afterProfileChange()
             Jobs.setBackgroundSync(getApplication(), r.state.bgSync, r.state.bgUnmetered)
         }
     }
     fun cancelRestore() { restorePreview.value = null }
+
+    // ---- Accounts ----
+    fun loadProfileSummaries() = viewModelScope.launch {
+        val d = data.value ?: return@launch
+        val states = repo.allStates()
+        val active = profiles.value.active
+        profileSummaries.value = withContext(Dispatchers.Default) {
+            val o = Optimizer(d)
+            states.map { p ->
+                val used = o.plan(p.state).usedNow
+                ProfileSummary(p.id, p.name, used, p.state.slots, p.state.lastSync, p.id == active)
+            }
+        }
+    }
+
+    fun switchProfile(id: String) = viewModelScope.launch {
+        if (id == profiles.value.active) return@launch
+        repo.switchProfile(id)
+        afterProfileChange()
+        say("Switched to ${profiles.value.activeProfile.name}")
+    }
+
+    /** Adds an account and opens it; with an API key it syncs straight away and shows the review sheet. */
+    fun addProfile(name: String, rawKey: String): String? {
+        val key = rawKey.trim()
+        val clean = if (key.isEmpty()) null else when (val c = KeyVault.clean(KeyKind.ARC_USER, key)) {
+            is KeyVault.Companion.Cleaned.Bad -> return c.why
+            is KeyVault.Companion.Cleaned.Ok -> if (c.kind != KeyKind.ARC_USER) return "That's an app key. Paste this account's API key, the one that starts with arc_u1_." else c.value
+        }
+        val nameErr = Profiles.add(profiles.value, name).let { (it as? Profiles.Change.Bad)?.why }
+        if (nameErr != null) return nameErr
+        viewModelScope.launch {
+            val err = repo.addProfile(name, clean)
+            if (err != null) { say(err); return@launch }
+            if (clean != null) clearClipboard()
+            afterProfileChange()
+            say("Added ${profiles.value.activeProfile.name}")
+            if (clean != null && keys.value[KeyKind.ARC_APP]?.set == true) sync()
+        }
+        return null
+    }
+
+    fun renameProfile(id: String, name: String): String? {
+        val err = (Profiles.rename(profiles.value, id, name) as? Profiles.Change.Bad)?.why
+        if (err != null) return err
+        viewModelScope.launch { repo.renameProfile(id, name)?.let { say(it) }; loadProfileSummaries(); updateWidget() }
+        return null
+    }
+
+    fun removeProfile(id: String) = viewModelScope.launch {
+        val name = profiles.value.profiles.firstOrNull { it.id == id }?.name ?: return@launch
+        val err = repo.removeProfile(id)
+        if (err != null) { say(err); return@launch }
+        afterProfileChange()
+        say("Removed $name and its API key")
+    }
+
+    /** After the open account changed: per-account things on screen start fresh. */
+    private suspend fun afterProfileChange() {
+        review.value = null
+        hideoutNote.value = null
+        keyTest.value = emptyMap()
+        lastStashRaw = ""
+        setConn(null, "")
+        refreshKeyInfo().join()
+        loadProfileSummaries()
+        updateWidget()
+    }
+
+    private suspend fun updateWidget() { try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {} }
     fun ackKeysReset() { vault.acknowledgeReset(); keysWereReset.value = false }
 
     // ---- Debug (only reachable in debug builds) ----

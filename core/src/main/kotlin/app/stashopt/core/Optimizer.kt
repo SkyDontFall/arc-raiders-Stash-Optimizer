@@ -47,7 +47,14 @@ data class Plan(
     val after: Map<String, Int>,
     val reserve: Map<String, Int>,
     val handIn: List<HandIn> = emptyList(),
-)
+    /** ARC Tracker's used-slot count minus the app's own (unmatched items, stack size changes). 0 when unknown. */
+    val offset: Int = 0,
+) {
+    /** Slots in use now: ARC Tracker's count when it is known, else the app's. */
+    val usedNow get() = (before + offset).coerceAtLeast(0)
+    /** Slots in use after crafting and moving, shifted by the same difference. */
+    val usedAfter get() = (afterMove + offset).coerceAtLeast(0)
+}
 
 /**
  * Port of plan() from the prototype. Pure, bounded: no loop runs once per unit or per slot
@@ -197,7 +204,8 @@ class Optimizer(private val data: GameData) {
             raws.add(Raw(id, m, fs, m.toLong() * it.v, (m.toDouble() * it.v) / fs, gets, net))
         }
         raws.sortBy { it.per }
-        var need = afterMove - s.slots
+        val offset = StashSize.offset(s, before)
+        var need = afterMove + offset - s.slots
         val sells = raws.map { r ->
             val mark = need > 0
             need -= r.fs
@@ -218,7 +226,7 @@ class Optimizer(private val data: GameData) {
             furniture = caps.filter { it.items.isNotEmpty() }.map { FurnitureFill(it.f, it.items, it.f.slots - it.left) },
             moves = moved.mapValues { it.value.second }.filterValues { it > 0 },
             furnitureFree = caps.sumOf { it.left },
-            sells = sells, after = inv2, reserve = res,
+            sells = sells, after = inv2, reserve = res, offset = offset,
         )
     }
 
@@ -252,8 +260,69 @@ class Optimizer(private val data: GameData) {
         }
     }
 
+    /**
+     * The stash map: slots grouped by kind, for now or for after the plan. Every slot names the
+     * item in it, so a tap can say what it is. At most capacity + 200 slots (never one per unit).
+     */
+    fun map(s: AppState, p: Plan, after: Boolean): StashMap {
+        val cap = s.slots
+        val limit = cap + 200
+        val byKind = LinkedHashMap<Kind?, MutableList<MapSlot>>()
+        for (k in Kind.entries) byKind[k] = ArrayList()
+        val ids = (s.inv.keys + p.after.keys).sortedWith(compareBy<String>({ data.byId[it]?.n ?: it }, { it }))
+        var n = 0
+        var freed = 0
+        var moved = 0
+        var made = 0
+        for (id in ids) {
+            val b = slots(id, s.inv[id] ?: 0)
+            val a = slots(id, p.after[id] ?: 0)
+            val list = byKind.getValue(Types.kind(data.byId[id]))
+            fun add(c: Int, mark: SlotMark) { val m = minOf(c, limit - n).coerceAtLeast(0); repeat(m) { list.add(MapSlot(id, mark)) }; n += m }
+            if (after) {
+                add(minOf(a, b), SlotMark.NONE)
+                add(a - b, SlotMark.NEW)
+                made += (a - b).coerceAtLeast(0)
+            } else {
+                add(minOf(a, b), SlotMark.NONE)
+                val gone = (b - a).coerceAtLeast(0)
+                val mv = minOf(gone, slots(id, p.moves[id] ?: 0))
+                add(gone - mv, SlotMark.FREED)
+                add(mv, SlotMark.MOVED)
+                freed += gone - mv; moved += mv
+            }
+        }
+        if (p.offset > 0) {
+            val m = minOf(p.offset, limit - n).coerceAtLeast(0)
+            byKind[null] = MutableList(m) { MapSlot(null, SlotMark.NONE) }
+            n += m
+        }
+        // Mark the slots past the limit, counting through the groups in order.
+        var i = 0
+        val groups = byKind.mapNotNull { (k, list) ->
+            if (list.isEmpty()) null else MapGroup(k, list.map { c -> (if (i++ >= cap) c.copy(over = true) else c) })
+        }
+        val used = if (after) p.usedAfter else p.usedNow
+        return StashMap(cap, used, groups, freed = freed, moved = moved, made = made)
+    }
+
     companion object {
         fun safeAdd(a: Int, b: Int): Int = (a.toLong() + b).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
         fun safeMul(a: Int, b: Int): Int = (a.toLong() * b).coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
     }
+}
+
+enum class SlotMark { NONE, NEW, FREED, MOVED }
+
+/** One stash slot on the map. [id] is null for slots ARC Tracker counts that the app couldn't match. */
+data class MapSlot(val id: String?, val mark: SlotMark, val over: Boolean = false)
+
+/** A run of slots of one kind. [kind] null is "Not matched". */
+data class MapGroup(val kind: Kind?, val slots: List<MapSlot>) {
+    val label get() = kind?.label ?: "Not matched by the app"
+}
+
+data class StashMap(val capacity: Int, val used: Int, val groups: List<MapGroup>, val freed: Int = 0, val moved: Int = 0, val made: Int = 0) {
+    val over get() = (used - capacity).coerceAtLeast(0)
+    val free get() = (capacity - used).coerceAtLeast(0)
 }

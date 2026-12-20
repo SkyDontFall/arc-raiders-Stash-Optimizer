@@ -32,8 +32,10 @@ class StashWidget : GlanceAppWidget() {
         val s = repo.state.value
         val d = repo.data.value
         val (used, frees) = withContext(Dispatchers.Default) {
-            if (d == null) 0 to 0 else Optimizer(d).plan(s).let { it.before to (it.before - it.afterMove) }
+            if (d == null) 0 to 0 else Optimizer(d).plan(s).let { it.usedNow to (it.before - it.afterMove) }
         }
+        val profiles = repo.profiles.value
+        val who = if (profiles.many) profiles.activeProfile.name else null
         val synced = if (s.lastSync > 0) {
             val mins = ((System.currentTimeMillis() - s.lastSync) / 60000).coerceAtLeast(0)
             when { mins < 60 -> "Synced $mins min ago"; mins < 2880 -> "Synced ${mins / 60} h ago"; else -> "Synced ${mins / 1440} days ago" }
@@ -47,6 +49,7 @@ class StashWidget : GlanceAppWidget() {
                     .clickable(actionStartActivity(open)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (who != null) Text(who, style = TextStyle(color = ColorProvider(Color(0xFFA9A6A0)), fontSize = 12.sp, fontWeight = FontWeight.Medium))
                 Text("$used / ${s.slots} slots", style = TextStyle(color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold))
                 Text(if (frees > 0) "Plan frees $frees" else "Nothing to free", style = TextStyle(color = ColorProvider(Color(0xFF5FC9A8)), fontSize = 14.sp))
                 Text(synced, style = TextStyle(color = ColorProvider(Color(0xFFA9A6A0)), fontSize = 12.sp))

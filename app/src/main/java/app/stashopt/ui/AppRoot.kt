@@ -65,7 +65,10 @@ fun AppRoot(firstLaunch: Boolean, requestedTab: MutableState<String?>, vm: MainV
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(when { route == "settings" -> "Settings"; route == "debug" -> "Raw responses"; route == "keyhelp" -> "Finding your keys"; route?.startsWith("setup") == true -> "Connect ARC Tracker"; else -> "Stash Optimizer" }) },
+                title = {
+                    val t = when { route == "settings" -> "Settings"; route == "debug" -> "Raw responses"; route == "keyhelp" -> "Finding your keys"; route?.startsWith("setup") == true -> "Connect ARC Tracker"; else -> "Stash Optimizer" }
+                    if (route in OVERLAYS || route?.startsWith("setup") == true) Text(t) else ProfileTitle(vm, t)
+                },
                 navigationIcon = {
                     if (route in OVERLAYS || route?.startsWith("setup") == true) IconButton(onClick = { if (!nav.popBackStack()) nav.navigate("plan") { popUpTo(nav.graph.id) { inclusive = true } } }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },

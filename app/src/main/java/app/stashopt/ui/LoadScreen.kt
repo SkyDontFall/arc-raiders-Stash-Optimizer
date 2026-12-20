@@ -29,9 +29,10 @@ fun LoadScreen(vm: MainViewModel, go: (String) -> Unit, fix: (Int) -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Check what was found", style = MaterialTheme.typography.titleLarge)
-                    Text("${r.rows.size} items from ${r.source}" + (r.capacity?.let { ", stash size $it" } ?: "") +
+                    Text("${r.rows.size} items from ${r.source}" + (r.capacity?.let { ", stash size $it" } ?: "") + (r.used?.let { ", $it slots in use" } ?: "") +
                         if (r.unmatched > 0) ". ${r.unmatched} couldn't be matched: pick the right item, or they'll be left out." else ".",
                         style = MaterialTheme.typography.bodySmall)
+                    if (r.source == "ARC Tracker" && r.capacity == null) Text("ARC Tracker didn't say how big your stash is, so the size you set on the Storage screen is kept.", style = MaterialTheme.typography.bodySmall, color = Warn)
                     if (r.unmatched > 0) DataMissingNote(vm, "New items may be missing from your game data. Update game data and the app will try to match these again.")
                     for (row in r.rows.sortedBy { it.matched != null }) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                         ItemIcon(row.matched?.let { d.byId[it] }, row.matched ?: row.label, 36.dp)

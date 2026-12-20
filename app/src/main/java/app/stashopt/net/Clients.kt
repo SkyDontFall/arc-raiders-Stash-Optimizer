@@ -70,26 +70,32 @@ class MetaForgeClient(private val vault: KeyVault) {
     } catch (e: Exception) { Errors.plain(e) }
 }
 
-data class StashResult(val entries: List<StashEntry>, val capacity: Int?, val rawFirstPage: String)
+data class StashResult(val entries: List<StashEntry>, val capacity: Int?, val rawFirstPage: String, val used: Int? = null)
 
 /** ARC Tracker: GET /api/v2/user/stash and /api/v2/user/hideout with keys; public game data without keys. */
 class ArcTrackerClient(private val vault: KeyVault) {
     private val host = "arctracker.io"
-    private val client = Http.clientFor(host) {
-        val app = vault.get(KeyKind.ARC_APP); val user = vault.get(KeyKind.ARC_USER)
-        buildMap {
-            if (app != null) put("X-App-Key", app)
-            if (user != null) put("Authorization", "Bearer $user")
+    /** One client per account, each sending the shared app key and that account's own API key. */
+    private val clients = java.util.concurrent.ConcurrentHashMap<String, okhttp3.OkHttpClient>()
+    private fun clientFor(profile: String) = clients.getOrPut(profile) {
+        Http.clientFor(host) {
+            val app = vault.get(KeyKind.ARC_APP); val user = vault.get(KeyKind.ARC_USER, profile)
+            buildMap {
+                if (app != null) put("X-App-Key", app)
+                if (user != null) put("Authorization", "Bearer $user")
+            }
         }
     }
 
-    suspend fun hasKeys() = vault.get(KeyKind.ARC_APP) != null && vault.get(KeyKind.ARC_USER) != null
+    suspend fun hasKeys(profile: String = vault.active) = vault.get(KeyKind.ARC_APP) != null && vault.get(KeyKind.ARC_USER, profile) != null
 
-    suspend fun fetchStash(): StashResult {
-        if (!hasKeys()) throw MissingKeys()
+    suspend fun fetchStash(profile: String = vault.active): StashResult {
+        if (!hasKeys(profile)) throw MissingKeys()
+        val client = clientFor(profile)
         val per = 500
         val all = ArrayList<StashEntry>()
         var cap: Int? = null
+        var used: Int? = null
         var raw = ""
         for (page in 1..20) {
             val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/stash")
@@ -103,9 +109,10 @@ class ArcTrackerClient(private val vault: KeyVault) {
             val p = ArcTrackerParser.parse(body, page, per)
             all += p.entries
             cap = cap ?: p.capacity
+            used = used ?: p.used
             if (!p.hasMore) break
         }
-        return StashResult(all, cap, raw)
+        return StashResult(all, cap, raw, used)
     }
 
     class MissingKeys : Exception()
@@ -124,8 +131,9 @@ class ArcTrackerClient(private val vault: KeyVault) {
     }
 
     /** The player's workshop levels. Needs an API key with Hideout ticked. */
-    suspend fun fetchUserHideout(): String {
-        if (!hasKeys()) throw MissingKeys()
+    suspend fun fetchUserHideout(profile: String = vault.active): String {
+        if (!hasKeys(profile)) throw MissingKeys()
+        val client = clientFor(profile)
         val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/hideout").addQueryParameter("locale", "en").build()
         return client.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
             if (!r.isSuccessful) throw Http.failure(r)

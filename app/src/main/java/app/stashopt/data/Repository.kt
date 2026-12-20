@@ -35,7 +35,12 @@ data class ReviewRow(val key: String, val label: String, val qty: Int, val match
 
 class Repository(private val ctx: Context, val vault: KeyVault) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
-    private val stateFile = AtomicFile(File(ctx.filesDir, "state.json"))
+    private val profilePrefs = ctx.getSharedPreferences("profiles", Context.MODE_PRIVATE)
+    private val _profiles = MutableStateFlow(readProfiles())
+    /** The game accounts, and which one is open. Each has its own state file and API key. */
+    val profiles: StateFlow<ProfileList> = _profiles.asStateFlow()
+    private fun stateFileFor(id: String): AtomicFile = AtomicFile(File(ctx.filesDir, Profiles.stateFile(id)))
+    private var stateFile: AtomicFile = stateFileFor(_profiles.value.active)
     private val dataFile = AtomicFile(File(ctx.filesDir, "gamedata.json"))
     private val lock = Mutex()
     private val refreshLock = Mutex()
@@ -56,6 +61,19 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         _status.value = s
         prefs.edit().putLong("try_at", s.lastTryAt).putLong("ok_at", s.lastOkAt).putString("error", s.lastError)
             .putInt("ok_version", s.okVersion).putString("switch_note", s.switchNote).apply()
+    }
+
+    init { vault.active = _profiles.value.active }
+
+    private fun readProfiles(): ProfileList = Profiles.clean(try {
+        profilePrefs.getString("list", null)?.let { json.decodeFromString(ProfileList.serializer(), it) }
+    } catch (e: Exception) { null })
+
+    private fun saveProfiles(l: ProfileList) {
+        val c = Profiles.clean(l)
+        _profiles.value = c
+        vault.active = c.active
+        profilePrefs.edit().putString("list", json.encodeToString(ProfileList.serializer(), c)).apply()
     }
 
     val metaForge = MetaForgeClient(vault)
@@ -81,12 +99,110 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
                 saveStatus(_status.value.copy(switchNote = choice.note))
             }
             setData(d)
-            val s = try {
-                if (stateFile.baseFile.exists()) json.decodeFromString(AppState.serializer(), String(stateFile.readFully(), Charsets.UTF_8)) else AppState()
-            } catch (e: Exception) { AppState() }
-            _state.value = StateSanitizer.clean(s, d)
+            _state.value = StateSanitizer.clean(readStateFile(stateFile), d)
         }
         loaded = true
+    }
+
+    private fun readStateFile(f: AtomicFile): AppState = try {
+        if (f.baseFile.exists()) json.decodeFromString(AppState.serializer(), String(f.readFully(), Charsets.UTF_8)) else AppState()
+    } catch (e: Exception) { AppState() }
+
+    private fun writeStateFile(f: AtomicFile, s: AppState) {
+        val out = f.startWrite()
+        try {
+            out.write(json.encodeToString(AppState.serializer(), s).toByteArray(Charsets.UTF_8))
+            f.finishWrite(out)
+        } catch (e: Exception) { f.failWrite(out) }
+    }
+
+    // ---- Accounts ----
+
+    /** Opens another account. Every screen follows; undo starts fresh, and switching isn't an undo step. */
+    suspend fun switchProfile(id: String): Unit = lock.withLock {
+        val l = _profiles.value
+        if (id == l.active || l.profiles.none { it.id == id }) return@withLock
+        withContext(Dispatchers.IO) {
+            saveProfiles(Profiles.switch(l, id))
+            stateFile = stateFileFor(id)
+            history.clear()
+            _state.value = StateSanitizer.clean(readStateFile(stateFile), _data.value)
+        }
+    }
+
+    /** Adds an account (with its API key when given) and opens it. Returns an error to show, or null. */
+    suspend fun addProfile(name: String, apiKey: String?): String? {
+        val r = lock.withLock { Profiles.add(_profiles.value, name) }
+        return when (r) {
+            is Profiles.Change.Bad -> r.why
+            is Profiles.Change.Ok -> {
+                if (apiKey != null) vault.set(app.stashopt.security.KeyKind.ARC_USER, apiKey, r.id)
+                lock.withLock {
+                    withContext(Dispatchers.IO) {
+                        // A new account starts empty.
+                        writeStateFile(stateFileFor(r.id), AppState())
+                        saveProfiles(r.list.copy(active = _profiles.value.active))
+                    }
+                }
+                switchProfile(r.id)
+                null
+            }
+        }
+    }
+
+    suspend fun renameProfile(id: String, name: String): String? = lock.withLock {
+        when (val r = Profiles.rename(_profiles.value, id, name)) {
+            is Profiles.Change.Bad -> r.why
+            is Profiles.Change.Ok -> { saveProfiles(r.list); null }
+        }
+    }
+
+    /** Removes an account: its saved stash and its API key are deleted. */
+    suspend fun removeProfile(id: String): String? {
+        val r = lock.withLock {
+            when (val r = Profiles.remove(_profiles.value, id)) {
+                is Profiles.Change.Bad -> return@withLock r
+                is Profiles.Change.Ok -> {
+                    val wasActive = _profiles.value.active == id
+                    withContext(Dispatchers.IO) {
+                        saveProfiles(r.list)
+                        try { stateFileFor(id).delete() } catch (_: Exception) { }
+                        if (wasActive) {
+                            stateFile = stateFileFor(r.list.active)
+                            history.clear()
+                            _state.value = StateSanitizer.clean(readStateFile(stateFile), _data.value)
+                        }
+                    }
+                    r
+                }
+            }
+        }
+        if (r is Profiles.Change.Bad) return r.why
+        vault.clear(app.stashopt.security.KeyKind.ARC_USER, id)
+        return null
+    }
+
+    /** Every account's saved state, the open one included, for the switcher and backups. */
+    suspend fun allStates(): List<ProfileState> = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val l = _profiles.value
+            l.profiles.map { p -> ProfileState(p.id, p.name, if (p.id == l.active) _state.value else StateSanitizer.clean(readStateFile(stateFileFor(p.id)), _data.value)) }
+        }
+    }
+
+    /** Changes one account's state, open or not. Changes to a closed account aren't undo steps. */
+    private suspend fun updateProfile(id: String, fromSync: Boolean, fn: (AppState) -> AppState) {
+        if (id == _profiles.value.active) { update(record = !fromSync, fromSync = fromSync, fn = fn); return }
+        lock.withLock {
+            if (_profiles.value.profiles.none { it.id == id }) return@withLock
+            withContext(Dispatchers.IO) {
+                val f = stateFileFor(id)
+                val before = StateSanitizer.clean(readStateFile(f), _data.value)
+                val raw = fn(before)
+                val after = StateSanitizer.clean(if (fromSync) raw else StashSize.afterEdit(before, raw), _data.value)
+                if (after != before) writeStateFile(f, after)
+            }
+        }
     }
 
     private fun setData(d: GameData) { _data.value = d; matcher = Matcher(d.items) }
@@ -108,9 +224,14 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     val canUndo get() = history.isNotEmpty()
 
-    suspend fun update(record: Boolean = true, fn: (AppState) -> AppState) = lock.withLock {
+    /**
+     * Changes the open account's state. [fromSync] keeps ARC Tracker's used-slot count; any other
+     * change to the stash list drops it, since it no longer describes the list.
+     */
+    suspend fun update(record: Boolean = true, fromSync: Boolean = false, fn: (AppState) -> AppState): Unit = lock.withLock {
         val before = _state.value
-        val after = StateSanitizer.clean(fn(before), _data.value)
+        val raw = fn(before)
+        val after = StateSanitizer.clean(if (fromSync) raw else StashSize.afterEdit(before, raw), _data.value)
         if (after == before) return@withLock
         if (record) { history.addLast(before); while (history.size > 40) history.removeFirst() }
         _state.value = after
@@ -124,13 +245,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         true
     }
 
-    private suspend fun persist(s: AppState) = withContext(Dispatchers.IO) {
-        val out = stateFile.startWrite()
-        try {
-            out.write(json.encodeToString(AppState.serializer(), s).toByteArray(Charsets.UTF_8))
-            stateFile.finishWrite(out)
-        } catch (e: Exception) { stateFile.failWrite(out) }
-    }
+    private suspend fun persist(s: AppState): Unit = withContext(Dispatchers.IO) { writeStateFile(stateFile, s) }
 
     // ---- Matching ----
 
@@ -149,34 +264,55 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         return merged.values.toList()
     }
 
-    suspend fun applyRows(rows: List<ReviewRow>, replace: Boolean, capacity: Int?, fromSync: Boolean) = update { s ->
+    suspend fun applyRows(rows: List<ReviewRow>, replace: Boolean, capacity: Int?, fromSync: Boolean, used: Int? = null) =
+        update(fromSync = fromSync) { s -> withRows(s, rows, replace, capacity, fromSync, used) }
+
+    /**
+     * The stash with the rows put in. A sync sets the stash size when ARC Tracker reports one, and
+     * keeps its used-slot count only when the list was replaced and every row matched.
+     */
+    private fun withRows(s: AppState, rows: List<ReviewRow>, replace: Boolean, capacity: Int?, fromSync: Boolean, used: Int?): AppState {
         val add = HashMap<String, Int>()
         for (r in rows) { val id = r.matched ?: continue; add[id] = Limits.qty((add[id] ?: 0).toLong() + r.qty) }
         val inv = if (replace) add else HashMap(s.inv).also { m -> add.forEach { (k, v) -> m[k] = Limits.qty((m[k] ?: 0).toLong() + v) } }
-        s.copy(
-            inv = inv,
-            slots = capacity ?: s.slots,
-            lastSync = if (fromSync) System.currentTimeMillis() else s.lastSync,
-        )
+        val now = System.currentTimeMillis()
+        val withInv = s.copy(inv = inv, lastSync = if (fromSync) now else s.lastSync)
+        return if (fromSync) StashSize.afterSync(withInv, capacity, used.takeIf { replace }, now)
+        else if (capacity != null) withInv.copy(slots = Limits.slots(capacity)) else withInv
     }
 
     suspend fun rememberMatch(key: String, id: String) = update(record = false) { it.copy(manualMatches = it.manualMatches + (key to id)) }
 
     // ---- ARC Tracker ----
 
-    data class Synced(val rows: List<ReviewRow>, val capacity: Int?, val raw: String)
+    data class Synced(val rows: List<ReviewRow>, val capacity: Int?, val raw: String, val used: Int? = null)
 
-    suspend fun fetchStash(): Synced = withContext(Dispatchers.IO) {
-        val r = arcTracker.fetchStash()
-        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage)
+    suspend fun fetchStash(profile: String = vault.active): Synced = withContext(Dispatchers.IO) {
+        val r = arcTracker.fetchStash(profile)
+        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage, r.used)
     }
 
-    /** Background sync: replaces the stash with what ARC Tracker has, skipping unmatched items. */
+    /**
+     * Background sync: for every account with an API key, replaces the stash with what ARC Tracker
+     * has (skipping unmatched items) and reads workshop levels. Throws only if every account failed.
+     */
     suspend fun backgroundSync() {
         ensureLoaded()
-        val s = fetchStash()
-        applyRows(s.rows, replace = true, capacity = s.capacity, fromSync = true)
-        syncHideout()
+        var failure: Exception? = null
+        var anyOk = false
+        for (p in _profiles.value.profiles) {
+            if (!arcTracker.hasKeys(p.id)) continue
+            try {
+                val s = fetchStash(p.id)
+                updateProfile(p.id, fromSync = true) { st -> withRows(st, s.rows, true, s.capacity, true, s.used) }
+                syncHideout(p.id)
+                anyOk = true
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                failure = e
+            }
+        }
+        if (!anyOk) failure?.let { throw it }
     }
 
     /**
@@ -184,9 +320,9 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
      * level and marks its upgrades up to that level as done. Returns a short note, or null when
      * the levels were applied. Never throws.
      */
-    suspend fun syncHideout(): String? = withContext(Dispatchers.IO) {
+    suspend fun syncHideout(profile: String = vault.active): String? = withContext(Dispatchers.IO) {
         val d = _data.value ?: return@withContext null
-        val body = try { arcTracker.fetchUserHideout() } catch (e: Exception) {
+        val body = try { arcTracker.fetchUserHideout(profile) } catch (e: Exception) {
             return@withContext if (e is app.stashopt.net.HttpFailure && e.code == 403)
                 "To fill in workshop levels automatically, make a new ARC Tracker API key with Stash and Hideout ticked."
             else "Couldn't read your workshop levels from ARC Tracker, so they weren't changed."
@@ -194,7 +330,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         if (d.stations.isEmpty()) return@withContext NO_STATIONS_NOTE
         val levels = Workshop.parseUserHideout(body, d.stations)
             ?: return@withContext "ARC Tracker's workshop answer couldn't be read, so your levels weren't changed. Try Update game data, then read your levels again."
-        update(record = false) { s ->
+        updateProfile(profile, fromSync = true) { s ->
             val doneIds = d.goals.filter { g -> g.st != null && g.lv in 1..(levels[g.st] ?: 0) }.map { it.id }
             s.copy(bench = s.bench + levels, done = s.done + doneIds)
         }
@@ -320,7 +456,29 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     // ---- Backup ----
 
-    fun exportBackup(): String = Backup.encode(_state.value, System.currentTimeMillis())
+    suspend fun exportBackup(): String = Backup.encodeAll(allStates(), _profiles.value.active, System.currentTimeMillis())
     fun readBackup(text: String): Backup.Result = Backup.decode(text, _data.value)
-    suspend fun restore(s: AppState) = update { s }
+
+    /**
+     * Restores a backup. An old one-account backup goes into the open account (an undo step).
+     * A backup with accounts replaces every account; keys of accounts that stay are kept, and
+     * keys of accounts the backup doesn't have are deleted.
+     */
+    suspend fun restore(r: Backup.Result.Ok) {
+        if (r.profiles.isEmpty()) { update { r.state }; return }
+        val gone = lock.withLock {
+            withContext(Dispatchers.IO) {
+                val old = _profiles.value.profiles.map { it.id }
+                val keep = r.profiles.map { it.id }.toSet()
+                for (p in r.profiles) writeStateFile(stateFileFor(p.id), StateSanitizer.clean(p.state, _data.value))
+                old.filter { it !in keep }.forEach { try { stateFileFor(it).delete() } catch (_: Exception) { } }
+                saveProfiles(ProfileList(r.profiles.map { Profile(it.id, it.name) }, r.active))
+                stateFile = stateFileFor(_profiles.value.active)
+                history.clear()
+                _state.value = StateSanitizer.clean(readStateFile(stateFile), _data.value)
+                old.filter { it !in keep }
+            }
+        }
+        for (id in gone) vault.clear(app.stashopt.security.KeyKind.ARC_USER, id)
+    }
 }

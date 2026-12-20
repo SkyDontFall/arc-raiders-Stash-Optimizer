@@ -3,6 +3,9 @@
 package app.stashopt.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,8 +35,8 @@ fun PlanScreen(vm: MainViewModel, go: (String) -> Unit) {
     val p = comp.plan
     var sheet by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        if (s.inv.isEmpty()) {
+    if (s.inv.isEmpty()) Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+        run {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(20.dp)) {
                     Text("Your stash is empty here", style = MaterialTheme.typography.titleLarge)
@@ -44,19 +47,77 @@ fun PlanScreen(vm: MainViewModel, go: (String) -> Unit) {
                 }
             }
             MetaForgeCredit()
-            return@Column
         }
-        val over = p.afterMove - s.slots
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Fig("${p.before}", "slots used now, of ${s.slots}", Modifier.weight(1f))
-            Fig("${p.afterMove}", "after the plan", Modifier.weight(1f), Good)
-            Fig(if (over > 0) "$over" else "${s.slots - p.afterMove}", if (over > 0) "over your limit" else "free after the plan", Modifier.weight(1f), if (over > 0) Warn else Good)
+    } else {
+        // Steps and the stash map side by side: swipe or tap to move between them.
+        val pager = rememberPagerState(pageCount = { 2 })
+        val scope = rememberCoroutineScope()
+        Column(Modifier.fillMaxSize()) {
+            PlanHeader(s, p, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+                SegmentedButton(pager.currentPage == 0, { scope.launch { pager.animateScrollToPage(0) } }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Steps") }
+                SegmentedButton(pager.currentPage == 1, { scope.launch { pager.animateScrollToPage(1) } }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Stash map") }
+            }
+            HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, verticalAlignment = Alignment.Top) { page ->
+                if (page == 0) StepsPage(vm, d, s, p, go, openMap = { scope.launch { pager.animateScrollToPage(1) } }, openSheet = { sheet = it })
+                else StashMapPage(d, s, p, comp, openSheet = { sheet = it })
+            }
         }
-        Text("Synced from ARC Tracker ${ago(s.lastSync)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
-        StashGrid(comp.grid, Modifier.padding(vertical = 12.dp))
+    }
+    sheet?.let { ItemSheet(d, it) { sheet = null } }
+}
 
+/** "362 of 388 slots", a bar with the limit marked, and what the plan leaves. */
+@Composable
+private fun PlanHeader(s: AppState, p: Plan, modifier: Modifier = Modifier) {
+    val now = p.usedNow
+    val after = p.usedAfter
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(fmt(now), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = if (now > s.slots) Warn else MaterialTheme.colorScheme.onSurface)
+            Text(" of ${fmt(s.slots)} slots", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 4.dp).weight(1f))
+            Text(if (now > s.slots) "${fmt(now - s.slots)} over" else "${fmt(s.slots - now)} free", style = MaterialTheme.typography.titleSmall,
+                color = if (now > s.slots) Warn else Good, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        CapacityBar(now, after, s.slots, Modifier.padding(vertical = 6.dp))
+        val left = s.slots - after
+        Text("After the plan: ${fmt(after)} of ${fmt(s.slots)}, " + if (left >= 0) "${fmt(left)} free." else "still ${fmt(-left)} over.",
+            style = MaterialTheme.typography.bodySmall)
+        Text(listOfNotNull(
+            "Synced from ARC Tracker ${ago(s.lastSync)}",
+            if (p.offset != 0) "used slots as ARC Tracker counts them" else null,
+        ).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Used now (solid), after the plan (bright), and a line at the limit. Shows up to the limit plus 25%. */
+@Composable
+fun CapacityBar(now: Int, after: Int, cap: Int, modifier: Modifier = Modifier) {
+    val track = MaterialTheme.colorScheme.surfaceVariant
+    val limitC = MaterialTheme.colorScheme.onSurface
+    val nowC = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    Canvas(modifier.fillMaxWidth().height(12.dp).semantics { contentDescription = "$now of $cap slots used, $after after the plan" }) {
+        val scale = maxOf(cap, now, after, 1) * 1f
+        val w = size.width; val h = size.height
+        fun x(v: Int) = w * (v / scale)
+        drawRoundRect(track, Offset.Zero, Size(x(cap), h), CornerRadius(h / 2))
+        drawRoundRect(nowC, Offset.Zero, Size(x(now), h), CornerRadius(h / 2))
+        drawRoundRect(if (after > cap) Warn else Good, Offset.Zero, Size(x(after), h), CornerRadius(h / 2))
+        if (now > cap) drawRoundRect(Color(0xFFB3261E), Offset(x(cap), 0f), Size(x(now) - x(cap), h), CornerRadius(h / 2))
+        drawRect(limitC, Offset(x(cap) - 1.5f, -3f), Size(3f, h + 6f))
+    }
+}
+
+@Composable
+private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: (String) -> Unit, openMap: () -> Unit, openSheet: (String) -> Unit) {
+    val over = p.usedAfter - s.slots
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp)) {
+        WrongSizePrompt(s, p.usedNow) { go("storage") }
         val freed = p.before - p.afterMove
-        Text(if (freed > 0) "Free up $freed slots" else "Your stash is already tight", style = MaterialTheme.typography.titleLarge)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (freed > 0) "Free up $freed slots" else "Your stash is already tight", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            TextButton(openMap) { Text("See the map ›") }
+        }
         Text("Crafting saves ${p.before - p.afterCraft} slots, outpost furniture saves ${p.afterCraft - p.afterMove}. Materials for your goals and \"keep at least\" amounts are left alone.", style = MaterialTheme.typography.bodySmall)
 
         SectionTitle("1. Craft these")
@@ -70,14 +131,13 @@ fun PlanScreen(vm: MainViewModel, go: (String) -> Unit) {
                     Text("→", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 6.dp))
                     ItemTile(d, cs.id, cs.makes, width = 64.dp)
                 }
-                val bench = it.b.joinToString(" or ") { b -> d.benches[b] ?: b }
                 val pct = if (cs.valueIn > 0) ((cs.valueOut - cs.valueIn) * 100 / cs.valueIn) else 0
+                BenchLabel(d, it.b, it.bl, prefix = "Craft at ")
                 Text(listOfNotNull(
-                    bench.takeIf { b -> b.isNotEmpty() }?.let { b -> "$b ${it.bl}" },
                     "value ${if (pct >= 0) "+" else ""}$pct%",
                     if (cs.recycleBack == null) "can't be recycled back" else "recycles back to less",
                 ).joinToString(" · "), color = if (cs.bigValueDrop || cs.recycleBack == null) Warn else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Row { TextButton({ vm.never(cs.id) }) { Text("Never suggest this") }; TextButton({ sheet = cs.id }) { Text("Details") } }
+                Row { TextButton({ vm.never(cs.id) }) { Text("Never suggest this") }; TextButton({ openSheet(cs.id) }) { Text("Details") } }
             }
         }
         if (p.crafts.isNotEmpty()) Button({ vm.didCraft() }, Modifier.fillMaxWidth()) { Text("I crafted these, update my stash") }
@@ -141,17 +201,6 @@ fun PlanScreen(vm: MainViewModel, go: (String) -> Unit) {
         }
         MetaForgeCredit()
     }
-    sheet?.let { ItemSheet(d, it) { sheet = null } }
-}
-
-@Composable
-private fun Fig(big: String, small: String, modifier: Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
-    Card(modifier) {
-        Column(Modifier.padding(12.dp)) {
-            Text(big, style = MaterialTheme.typography.headlineMedium, color = color, fontWeight = FontWeight.Bold)
-            Text(small, style = MaterialTheme.typography.bodySmall)
-        }
-    }
 }
 
 @Composable
@@ -165,43 +214,4 @@ private fun StepCard(saved: Int? = null, label: String? = null, sub: String = "s
             }
         }
     }
-}
-
-/** One square per slot, drawn on a Canvas. At most capacity + 200 cells. */
-@Composable
-fun StashGrid(cells: List<Optimizer.Cell>, modifier: Modifier = Modifier) {
-    val cols = 20
-    val rows = (cells.size + cols - 1) / cols
-    val empty = MaterialTheme.colorScheme.surfaceVariant
-    val overC = Color(0xFFB3261E)
-    BoxWithConstraints(modifier.fillMaxWidth().semantics { contentDescription = "Stash grid with ${cells.size} slots" }) {
-        val cell = maxWidth / cols
-        Canvas(Modifier.fillMaxWidth().height(cell * rows)) {
-            val w = size.width / cols
-            val gap = w * 0.12f
-            cells.forEachIndexed { i, c ->
-                val x = (i % cols) * w; val y = (i / cols) * w
-                val tl = Offset(x + gap / 2, y + gap / 2); val sz = Size(w - gap, w - gap)
-                val color = when {
-                    c.freed -> Good.copy(alpha = 0.35f)
-                    c.kind != null -> KindColors.getValue(c.kind!!)
-                    else -> empty
-                }
-                drawRoundRect(color, tl, sz, CornerRadius(w * 0.15f))
-                if (c.freed) drawRoundRect(Good, tl, sz, CornerRadius(w * 0.15f), style = Stroke(w * 0.08f))
-                if (c.isNew) drawRoundRect(Color.White, tl, sz, CornerRadius(w * 0.15f), style = Stroke(w * 0.08f))
-                if (c.over) drawRoundRect(overC, tl, sz, CornerRadius(w * 0.15f), style = Stroke(w * 0.1f))
-            }
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        for ((k, col) in KindColors) Legend(col, k.label)
-        Legend(Good.copy(alpha = 0.5f), "Freed by the plan")
-    }
-}
-
-@Composable
-private fun Legend(c: Color, t: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Canvas(Modifier.size(10.dp)) { drawRect(c) }
-    Text(" $t", style = MaterialTheme.typography.labelSmall)
 }
