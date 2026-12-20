@@ -4,6 +4,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 ## Conventions
 - Every change set: commit + push to `main`, message = what + why (bullets). One logical set per commit.
 - Release = bump `versionCode`/`versionName` (app/build.gradle.kts), signed APK -> `releases/`, README version line.
+- UI/UX: design as an Apple UX/UI designer would (Human Interface Guidelines, adapted to Compose).
 - Signing: keystore never committed (`keystore.properties`, `*.jks` ignored). Key kept in project files `stash-optimizer/android/signing-key/`.
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
 
