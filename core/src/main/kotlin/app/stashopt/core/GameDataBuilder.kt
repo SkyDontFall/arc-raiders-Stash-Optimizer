@@ -166,7 +166,7 @@ object GameDataBuilder {
         workshop?.rp?.forEach { (id, v) -> matcher.match(id, workshop.names[id])?.let { rpById[it] = v.coerceIn(0, 1_000_000) } }
         val withRp = items.map { if (rpById[it.id] != null) it.copy(rp = rpById.getValue(it.id)) else it }
         val data = GameData(withRp.sortedBy { it.n.lowercase() }, goals, benches, metaforgeAt, sha,
-            stations = stations, workshopAt = workshop?.at ?: 0, workshopSource = workshop?.source ?: "")
+            stations = stations, workshopAt = workshop?.at ?: 0, workshopSource = workshop?.source ?: "", dv = GameData.CURRENT_VERSION)
         return data to BuildReport(items.size, goals.size, dropped, unmatched)
     }
 
@@ -197,7 +197,7 @@ object GameDataBuilder {
             it.copy(n = Limits.name(it.n), max = it.max.coerceIn(0, Workshop.MAX_LEVELS), note = it.note?.let { n -> Limits.name(n).take(Workshop.MAX_TEXT) })
         }
         return GameData(clean, goals, d.benches.filter { Limits.validId(it.key) }.mapValues { Limits.name(it.value) }, d.metaforgeAt, d.communitySha,
-            stations, d.workshopAt.coerceAtLeast(0), Limits.name(d.workshopSource))
+            stations, d.workshopAt.coerceAtLeast(0), Limits.name(d.workshopSource), d.dv.coerceAtLeast(0))
     }
 
     fun encode(d: GameData): String = json.encodeToString(GameData.serializer(), d)

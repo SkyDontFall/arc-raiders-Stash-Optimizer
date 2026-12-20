@@ -32,6 +32,7 @@ fun LoadScreen(vm: MainViewModel, go: (String) -> Unit, fix: (Int) -> Unit) {
                     Text("${r.rows.size} items from ${r.source}" + (r.capacity?.let { ", stash size $it" } ?: "") +
                         if (r.unmatched > 0) ". ${r.unmatched} couldn't be matched: pick the right item, or they'll be left out." else ".",
                         style = MaterialTheme.typography.bodySmall)
+                    if (r.unmatched > 0) DataMissingNote(vm, "New items may be missing from your game data. Update game data and the app will try to match these again.")
                     for (row in r.rows.sortedBy { it.matched != null }) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                         ItemIcon(row.matched?.let { d.byId[it] }, row.matched ?: row.label, 36.dp)
                         Column(Modifier.weight(1f).padding(start = 8.dp)) {
@@ -56,6 +57,7 @@ fun LoadScreen(vm: MainViewModel, go: (String) -> Unit, fix: (Int) -> Unit) {
         val ready = keys[KeyKind.ARC_APP]?.set == true && keys[KeyKind.ARC_USER]?.set == true
         if (ready) Button({ vm.sync() }, enabled = busy == null, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Sync from ARC Tracker") }
         ArcStatusCard(vm, onFix = fix)
+        GameDataStatusLine(vm)
         Text("Last synced ${ago(s.lastSync)}.", style = MaterialTheme.typography.bodySmall)
 
         SectionTitle("Paste a list")

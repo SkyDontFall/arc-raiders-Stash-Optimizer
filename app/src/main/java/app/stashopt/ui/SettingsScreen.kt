@@ -29,9 +29,7 @@ import java.util.Date
 fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit, openHelp: () -> Unit) {
     val keys by vm.keys.collectAsStateWithLifecycle()
     val tests by vm.keyTest.collectAsStateWithLifecycle()
-    val data by vm.data.collectAsStateWithLifecycle()
     val s by vm.state.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
     val reset by vm.keysWereReset.collectAsStateWithLifecycle()
     val preview by vm.restorePreview.collectAsStateWithLifecycle()
 
@@ -59,12 +57,7 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
         KeyCard(vm, KeyKind.METAFORGE, "Optional: metaforge.app → your profile page. Only raises the request limit.", keys[KeyKind.METAFORGE], tests[KeyKind.METAFORGE])
 
         SectionTitle("Game data")
-        val d = data
-        val fmtDate = { t: Long -> if (t > 0) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(t)) else "unknown" }
-        Text("Items, recipes, recycling and quests: MetaForge, updated ${fmtDate(d?.metaforgeAt ?: 0)} (${d?.items?.size ?: 0} items).", style = MaterialTheme.typography.bodyMedium)
-        Text("Workshop and project costs: community data file, fixed at version ${d?.communitySha?.take(7) ?: "?"}. It only changes when the app is updated, so nobody can change it remotely.", style = MaterialTheme.typography.bodySmall)
-        Text("The app refreshes MetaForge data once a week by itself.", style = MaterialTheme.typography.bodySmall)
-        Button(vm::refreshData, enabled = busy == null, modifier = Modifier.padding(top = 8.dp)) { Text("Refresh game data now") }
+        GameDataStatusCard(vm)
         MetaForgeCredit()
 
         SectionTitle("Background sync")

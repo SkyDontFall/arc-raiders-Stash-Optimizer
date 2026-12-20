@@ -17,6 +17,14 @@ class SnapshotTest {
         val m = Matcher(d.items)
         for (id in listOf("metal_parts", "steel_spring", "duct_tape", "heavy_ammo", "rubber_duck", "arc_alloy"))
             assertNotNull("no match for $id", m.match(id, null))
+        // Research books, as ARC Tracker names them in a stash sync.
+        for (n in listOf("Battered Paperback", "Raider Logbook", "Exodus Technical Handbook", "ARC Data Module", "Frigate Diagnostic Node")) {
+            val id = m.match(null, n)
+            assertNotNull("no match for $n", id)
+            assertTrue("$n has no Research Points", (d.byId[id]?.rp ?: 0) > 0)
+        }
+        assertEquals(GameData.CURRENT_VERSION, d.dv)
+        assertTrue("bundled data is missing ${DataHealth.of(d).missing}", DataHealth.of(d).complete)
         val inv = d.items.filter { it.t !in Types.HIDDEN }.take(300).associate { it.id to Limits.MAX_QTY }
         val s = AppState(inv = inv, slots = 999, furn = FurnitureCatalog.pieces, goals = d.goals.take(20).map { it.id }.toSet())
         val t0 = System.nanoTime()

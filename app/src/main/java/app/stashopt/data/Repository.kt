@@ -18,6 +18,18 @@ import kotlinx.serialization.json.JsonObject
 import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+/** How the last game data refresh went, kept for the Settings status card. */
+data class RefreshStatus(
+    val lastTryAt: Long = 0,
+    val lastOkAt: Long = 0,
+    /** Plain reason the last try failed, or null when it worked (or never ran). */
+    val lastError: String? = null,
+    /** App version code that last refreshed successfully. */
+    val okVersion: Int = 0,
+    /** Set when the app replaced old saved data with the copy that came with it. */
+    val switchNote: String? = null,
+)
+
 /** One row of the check-before-saving list. */
 data class ReviewRow(val key: String, val label: String, val qty: Int, val matched: String?)
 
@@ -26,6 +38,25 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     private val stateFile = AtomicFile(File(ctx.filesDir, "state.json"))
     private val dataFile = AtomicFile(File(ctx.filesDir, "gamedata.json"))
     private val lock = Mutex()
+    private val refreshLock = Mutex()
+    private val prefs = ctx.getSharedPreferences("gamedata", Context.MODE_PRIVATE)
+
+    private val _status = MutableStateFlow(readStatus())
+    val refreshStatus: StateFlow<RefreshStatus> = _status.asStateFlow()
+
+    private fun readStatus() = RefreshStatus(
+        lastTryAt = prefs.getLong("try_at", 0),
+        lastOkAt = prefs.getLong("ok_at", 0),
+        lastError = prefs.getString("error", null),
+        okVersion = prefs.getInt("ok_version", 0),
+        switchNote = prefs.getString("switch_note", null),
+    )
+
+    private fun saveStatus(s: RefreshStatus) {
+        _status.value = s
+        prefs.edit().putLong("try_at", s.lastTryAt).putLong("ok_at", s.lastOkAt).putString("error", s.lastError)
+            .putInt("ok_version", s.okVersion).putString("switch_note", s.switchNote).apply()
+    }
 
     val metaForge = MetaForgeClient(vault)
     val arcTracker = ArcTrackerClient(vault)
@@ -42,7 +73,13 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     suspend fun ensureLoaded() = lock.withLock {
         if (loaded) return@withLock
         withContext(Dispatchers.IO) {
-            val d = readCachedData() ?: readBundledData()
+            val choice = DataChoice.choose(readCachedData(), readBundledData())
+            val d = choice.data
+            if (choice.note != null) {
+                // The saved copy is old or incomplete: remove it so it can't come back.
+                try { dataFile.delete() } catch (_: Exception) { }
+                saveStatus(_status.value.copy(switchNote = choice.note))
+            }
             setData(d)
             val s = try {
                 if (stateFile.baseFile.exists()) json.decodeFromString(AppState.serializer(), String(stateFile.readFully(), Charsets.UTF_8)) else AppState()
@@ -154,8 +191,9 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
                 "To fill in workshop levels automatically, make a new ARC Tracker API key with Stash and Hideout ticked."
             else "Couldn't read your workshop levels from ARC Tracker, so they weren't changed."
         }
+        if (d.stations.isEmpty()) return@withContext NO_STATIONS_NOTE
         val levels = Workshop.parseUserHideout(body, d.stations)
-            ?: return@withContext "ARC Tracker's workshop answer couldn't be read, so your levels weren't changed."
+            ?: return@withContext "ARC Tracker's workshop answer couldn't be read, so your levels weren't changed. Try Update game data, then read your levels again."
         update(record = false) { s ->
             val doneIds = d.goals.filter { g -> g.st != null && g.lv in 1..(levels[g.st] ?: 0) }.map { it.id }
             s.copy(bench = s.bench + levels, done = s.done + doneIds)
@@ -166,23 +204,61 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     // ---- Game data refresh ----
 
     sealed interface RefreshResult {
-        data class Ok(val items: Int, val goals: Int, val dropped: Int, val workshopLive: Boolean) : RefreshResult
+        data class Ok(val items: Int, val goals: Int, val dropped: Int, val workshopLive: Boolean, val health: DataHealth) : RefreshResult
         data class Kept(val why: String) : RefreshResult
     }
 
-    suspend fun refreshGameData(progress: (String) -> Unit): RefreshResult = withContext(Dispatchers.IO) {
+    /**
+     * True when the app should fetch game data by itself: this app version hasn't refreshed yet,
+     * the data is more than 7 days old, or it is missing a part.
+     */
+    fun needsAutoRefresh(versionCode: Int, now: Long = System.currentTimeMillis()): Boolean {
+        val d = _data.value ?: return false
+        val st = _status.value
+        return st.okVersion != versionCode || now - maxOf(d.metaforgeAt, st.lastOkAt) > STALE_MS || !DataHealth.of(d).complete
+    }
+
+    /** True while a refresh is running (from the screen or in the background). */
+    val refreshing get() = refreshLock.isLocked
+
+    /**
+     * Runs one refresh at a time and records how it went. Throws on network failure, after
+     * saving the reason for the Settings status card.
+     */
+    suspend fun refreshGameData(versionCode: Int, progress: (String) -> Unit): RefreshResult = refreshLock.withLock {
+        val started = System.currentTimeMillis()
+        try {
+            val r = doRefresh(progress)
+            val st = _status.value
+            saveStatus(when (r) {
+                is RefreshResult.Ok -> st.copy(lastTryAt = started, lastOkAt = System.currentTimeMillis(), lastError = null, okVersion = versionCode, switchNote = null)
+                is RefreshResult.Kept -> st.copy(lastTryAt = started, lastError = r.why)
+            })
+            r
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            saveStatus(_status.value.copy(lastTryAt = started, lastError = app.stashopt.net.Errors.metaForge(e)))
+            throw e
+        }
+    }
+
+    private suspend fun doRefresh(progress: (String) -> Unit): RefreshResult = withContext(Dispatchers.IO) {
         ensureLoaded()
-        val items = metaForge.fetchAll("items", components = true, maxPages = 40) { progress("Downloading items, page $it…") }
-        val quests = metaForge.fetchAll("quests", components = false, maxPages = 10) { progress("Downloading quests, page $it…") }
+        val items = metaForge.fetchAll("items", components = true, maxPages = 40) { progress("Getting the latest game data from MetaForge: items, page $it…") }
+        val quests = metaForge.fetchAll("quests", components = false, maxPages = 10) { progress("Getting the latest game data from MetaForge: quests, page $it…") }
         progress("Downloading workshop and project costs from ARC Tracker…")
         val hideout = try { Workshop.parseHideout(arcTracker.fetchPublic("hideout")) } catch (e: Exception) { null }
         val projects = try { Workshop.parseProjects(arcTracker.fetchPublic("projects")) } catch (e: Exception) { null }
         val workshop = Workshop.merge(bundledWorkshop(), hideout, projects, System.currentTimeMillis())
+        val oldHealth = _data.value?.let { DataHealth.of(it) }
         progress("Checking the data…")
         val (d, rep) = GameDataBuilder.build(items, quests, bundledCommunity(), System.currentTimeMillis(), workshop)
         val old = _data.value
         if (d.items.isEmpty() || (old != null && d.items.size < old.items.size * 0.8)) {
             return@withContext RefreshResult.Kept("The new data had far fewer items than before (${d.items.size} vs ${old?.items?.size}), so the app kept the data it had.")
+        }
+        if (oldHealth != null && !DataHealth.of(d).covers(oldHealth)) {
+            return@withContext RefreshResult.Kept("The new data was missing ${DataHealth.of(d).missing.joinToString(", ")}, so the app kept the data it had.")
         }
         val validated = GameDataBuilder.validate(d)
         val out = dataFile.startWrite()
@@ -192,7 +268,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         lock.withLock { setData(validated); _state.value = StateSanitizer.clean(_state.value, validated) }
         progress("Fetching pictures for new items…")
         try { fetchMissingIcons(items, validated) } catch (_: Exception) { }
-        RefreshResult.Ok(validated.items.size, validated.goals.size, rep.dropped, hideout != null || projects != null)
+        RefreshResult.Ok(validated.items.size, validated.goals.size, rep.dropped, hideout != null || projects != null, DataHealth.of(validated))
     }
 
     // ---- Icons for items that aren't bundled (added by a refresh) ----
@@ -235,6 +311,11 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
             }
             app.stashopt.ui.Icons2.forget(it.id)
         }
+    }
+
+    companion object {
+        const val STALE_MS = 7L * 24 * 60 * 60 * 1000
+        const val NO_STATIONS_NOTE = "Your game data has no workshop stations to put your levels on. Update game data, then read your levels again."
     }
 
     // ---- Backup ----
