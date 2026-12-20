@@ -3,7 +3,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 
 ## Conventions
 - Every change set: commit + push to `main`, message = what + why (bullets). One logical set per commit.
-- Release = bump `versionCode`/`versionName` (app/build.gradle.kts), signed APK -> `releases/`, README version line.
+- Release = bump `versionCode`/`versionName` (app/build.gradle.kts), signed APK -> `releases/StashOptimizer-X.Y.Z.apk`, notes -> `releases/notes/X.Y.Z.md` (user-facing "What's new"), README version line, push to main. `.github/workflows/release.yml` then publishes GitHub Release `vX.Y.Z` (APK + .sha256, install steps, checksum, signing cert, versionName check). Sessions here cannot call the Releases API (403), so the workflow is the route; rerun via Actions > Release > Run workflow.
 - UI/UX: design as an Apple UX/UI designer would (Human Interface Guidelines, adapted to Compose).
 - Signing: keystore never committed (`keystore.properties`, `*.jks` ignored). Key kept in project files `stash-optimizer/android/signing-key/`.
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
@@ -30,6 +30,7 @@ app/src/main/java/app/stashopt/
 - widget/StashWidget.kt, work/Jobs.kt (background sync).
 assets: gamedata.json (MetaForge snapshot), arctracker.json (tools/at/build_arctracker.py from research.txt), community.json, icons/
 tools/: extract_community.py, at/ (ARC Tracker data builder)
+releases/: signed APKs + notes/<ver>.md. .github/workflows/release.yml: publishes missing Releases (no build, no keystore on CI).
 
 ## Data sources
 ARC Tracker REST (docs arctracker.io/developers/docs). User, scoped key:
@@ -63,4 +64,5 @@ MetaForge: items, prices, recipes, icons.
 Roadmap doc: https://claude.ai/artifact/1iQfmKaruWJxh3wwV9ca9Z . Mockups: docs/redesign/mockups.html (also https://claude.ai/artifact/F3vskjZBZV1WpyFKEJZhNj). Both private to R.
 
 ## Changelog
+GitHub Releases v1.3.0, v1.4.0, v1.5.0 come from the Release workflow once it is on main (legacy tag `1.3` kept).
 1.0 paste list -> plan | 1.1 | 1.2 icons | 1.3 workshop/Outpost/projects/Research | 1.4 game data sync | 1.5 stash size, accounts, swipe Plan, bench icons
