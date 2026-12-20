@@ -22,7 +22,10 @@ import kotlinx.coroutines.flow.*
 
 data class Msg(val text: String, val undo: Boolean = false)
 
-data class Review(val source: String, val rows: List<ReviewRow>, val capacity: Int?, val used: Int? = null) {
+/** A step done from Today, kept as a one-line card with its own Undo until Today is left. [inv]/[out] = what it changed. */
+data class Recent(val key: String, val label: String, val inv: Map<String, Int>, val out: Map<String, Int>)
+
+data class Review(val source: String, val rows: List<ReviewRow>, val capacity: Int?, val used: Int? = null, val extras: app.stashopt.data.SyncExtras? = null) {
     val unmatched get() = rows.count { it.matched == null }
 }
 
@@ -57,6 +60,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val keys = MutableStateFlow<Map<KeyKind, KeyInfo>>(emptyMap())
     val keyTest = MutableStateFlow<Map<KeyKind, String>>(emptyMap())
     val busy = MutableStateFlow<String?>(null)
+    val recent = MutableStateFlow<List<Recent>>(emptyList())
     /** A note from the last attempt to read workshop levels from ARC Tracker (null = fine or not tried). */
     val hideoutNote = MutableStateFlow<String?>(null)
     val review = MutableStateFlow<Review?>(null)
@@ -102,6 +106,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun undo() = viewModelScope.launch { if (repo.undo()) say("Undone") else say("Nothing to undo") }
 
+    private fun diff(a: Map<String, Int>, b: Map<String, Int>): Map<String, Int> =
+        (a.keys + b.keys).associateWith { (b[it] ?: 0) - (a[it] ?: 0) }.filterValues { it != 0 }
+
+    /** A step action that changes the stash: recorded so its card can undo exactly it, whatever came after. */
+    private fun act(key: String, label: String, msg: String, fn: (AppState) -> AppState) = viewModelScope.launch {
+        var rec: Recent? = null
+        repo.update { s -> fn(s).also { a -> rec = Recent(key, label, diff(s.inv, a.inv), diff(s.out, a.out)) } }
+        rec?.takeIf { it.inv.isNotEmpty() || it.out.isNotEmpty() }?.let { r -> recent.value = recent.value.filter { it.key != key } + r }
+        say(msg, undo = true)
+        updateWidget()
+    }
+
+    /** Puts back what one recent step changed. */
+    fun undoRecent(r: Recent) = viewModelScope.launch {
+        fun back(m: Map<String, Int>, d: Map<String, Int>) = HashMap(m).also { x -> d.forEach { (k, v) -> x[k] = Limits.qty(((x[k] ?: 0) - v).toLong()) } }.filterValues { it > 0 }
+        repo.update { s -> s.copy(inv = back(s.inv, r.inv), out = back(s.out, r.out)) }
+        recent.value = recent.value - r
+        say("Undone: ${r.label}")
+        updateWidget()
+    }
+    fun clearRecent() { recent.value = emptyList() }
+
     // ---- Stash ----
     fun setQty(id: String, q: Int) = change { s -> s.copy(inv = s.inv + (id to Limits.qty(q))) }
     fun delta(id: String, d: Int) = change { s -> s.copy(inv = s.inv + (id to Limits.qty((s.inv[id] ?: 0) + d))) }
@@ -121,7 +147,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Plan actions ----
     fun didCraft() { val p = computed.value?.plan ?: return
-        change("Stash updated with your crafts") { s ->
+        act("all_crafts", "Crafted the planned items", "Stash updated with your crafts") { s ->
             val inv = HashMap(s.inv)
             for (c in p.crafts) {
                 for ((i, q) in c.uses) inv[i] = ((inv[i] ?: 0) - q).coerceAtLeast(0)
@@ -132,7 +158,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** One craft step done (swiped on Today). */
     fun craftedOne(id: String) { val c = computed.value?.plan?.crafts?.firstOrNull { it.id == id } ?: return
-        change("Marked as crafted") { s ->
+        act("c_$id", "Crafted ${fmt(c.crafts)} × ${name(id)}", "Marked as crafted") { s ->
             val inv = HashMap(s.inv)
             for ((i, q) in c.uses) inv[i] = ((inv[i] ?: 0) - q).coerceAtLeast(0)
             inv[c.id] = Limits.qty((inv[c.id] ?: 0).toLong() + c.makes)
@@ -140,23 +166,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun didMove() { val p = computed.value?.plan ?: return
-        change("Moved to your outpost") { s ->
+        act("moves", "Moved items to your Outpost", "Moved to your outpost") { s ->
             val inv = HashMap(s.inv); val out = HashMap(s.out)
             for ((id, q) in p.moves) { inv[id] = ((inv[id] ?: 0) - q).coerceAtLeast(0); out[id] = Limits.qty((out[id] ?: 0).toLong() + q) }
             s.copy(inv = inv.filterValues { it > 0 }, out = out)
         }
     }
-    fun sold(id: String, q: Int) = change("Marked as sold") { s -> s.copy(inv = s.inv + (id to ((s.inv[id] ?: 0) - q).coerceAtLeast(0))) }
-    fun handedIn(id: String, q: Int) = change("Marked as handed in") { s -> s.copy(inv = s.inv + (id to ((s.inv[id] ?: 0) - q).coerceAtLeast(0))) }
-    fun recycled(id: String, q: Int) = change("Marked as recycled") { s ->
+    fun sold(id: String, q: Int) = act("s_$id", "Sold ${fmt(q)} × ${name(id)}", "Marked as sold") { s -> s.copy(inv = s.inv + (id to ((s.inv[id] ?: 0) - q).coerceAtLeast(0))) }
+    fun handedIn(id: String, q: Int) = act("h_$id", "Handed in ${fmt(q)} × ${name(id)}", "Marked as handed in") { s -> s.copy(inv = s.inv + (id to ((s.inv[id] ?: 0) - q).coerceAtLeast(0))) }
+    fun recycled(id: String, q: Int) = act("s_$id", "Recycled ${fmt(q)} × ${name(id)}", "Marked as recycled") { s ->
         val it = data.value?.byId?.get(id)
         val inv = HashMap(s.inv); inv[id] = ((inv[id] ?: 0) - q).coerceAtLeast(0)
         it?.ry?.forEach { (i, qq) -> inv[i] = Limits.qty((inv[i] ?: 0).toLong() + qq.toLong() * q) }
         s.copy(inv = inv.filterValues { v -> v > 0 })
     }
-    fun never(id: String) = change("Won't suggest that again") { s -> s.copy(never = s.never + id) }
-    fun unnever(id: String) = change { s -> s.copy(never = s.never - id) }
+    fun never(id: String) = change("Step hidden") { s -> s.copy(never = s.never + id) }
+    fun unnever(id: String) = change("Step restored") { s -> s.copy(never = s.never - id) }
+    fun unneverAll() = change("All steps restored") { s -> s.copy(never = emptySet()) }
+    private fun name(id: String) = data.value?.byId?.get(id)?.n ?: id
     fun keepAll(id: String) = change("Always keeping these") { s -> s.copy(keep = s.keep + (id to (s.inv[id] ?: 0))) }
+    fun stopKeeping(id: String) = change("Stopped keeping") { s -> s.copy(keep = s.keep - id) }
+    fun stopKeepingAll() = change("Stopped keeping everything") { s -> s.copy(keep = emptyMap()) }
 
     // ---- Goals ----
     fun toggleGoal(id: String) = change { s -> GoalStates.set(s, id, if (id in s.goals) GoalState.NONE else GoalState.SAVING) }
@@ -218,7 +248,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val r = repo.fetchStash()
             lastStashRaw = r.raw
-            review.value = Review("ARC Tracker", r.rows, r.capacity, r.used)
+            review.value = Review("ARC Tracker", r.rows, r.capacity, r.used, r.extras)
             setConn(true, "Connected: ${r.rows.size} item types found in your stash.")
             hideoutNote.value = repo.syncHideout()
             syncProgressNow()
@@ -241,7 +271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun applyReview(replace: Boolean) {
         val r = review.value ?: return
         viewModelScope.launch {
-            repo.applyRows(r.rows, replace, r.capacity, fromSync = r.source == "ARC Tracker", used = r.used)
+            repo.applyRows(r.rows, replace, r.capacity, fromSync = r.source == "ARC Tracker", used = r.used, extras = r.extras)
             review.value = null
             say(if (replace) "Stash replaced" else "Added to your stash", undo = true)
             try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {}
@@ -492,7 +522,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val r = repo.fetchStash()
             lastStashRaw = r.raw
-            repo.applyRows(r.rows, true, r.capacity, fromSync = true, used = r.used)
+            repo.applyRows(r.rows, true, r.capacity, fromSync = true, used = r.used, extras = r.extras)
             hideoutNote.value = repo.syncHideout()
             syncProgressNow()
             say("Synced with ARC Tracker")

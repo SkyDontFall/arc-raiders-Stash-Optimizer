@@ -10,6 +10,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,10 +39,12 @@ val GLOSSARY = linkedMapOf(
 )
 
 val HELP = mapOf(
-    "today" to ScreenHelp("today", "Today", "Your next steps. Swipe one right when you have done it in game.", listOf(
+    "today" to ScreenHelp("today", "Today", "Your next steps. Swipe right when done, left to stop suggesting one.", listOf(
         "Ring" to "Slots used out of your stash size. The headline says how many the plan frees.",
-        "Next steps" to "The five steps that free the most room. Swipe right to mark one done.",
-        "Every step" to "The full plan: craft, move to Outpost furniture, sell or recycle, hand in.",
+        "Next steps" to "The five steps that free the most room. Swipe right when done in game, or long-press for options.",
+        "Swipe left" to "Stop suggesting that step. Hidden steps and always-kept items show in a row below, where you can bring them back.",
+        "Undo" to "A step you mark done stays as a one-line card with Undo until you leave Today.",
+        "All steps" to "The full plan: craft, move to Outpost furniture, sell or recycle, hand in.",
         "Sync line" to "When ARC Tracker last read your stash. Pull down to sync again.",
     ), listOf("Slot", "Plan step", "Reserve")),
     "stash" to ScreenHelp("stash", "Stash", "Your items by category. Sort by Biggest category to see what eats space.", listOf(
@@ -48,6 +53,8 @@ val HELP = mapOf(
         "Category chips" to "Show only some categories. Tap a header to fold its group.",
         "Row" to "Tap an item to change how many you have or how many to keep.",
         "Sync and paste" to "Pull down to sync from ARC Tracker, or paste a list from the toolbar.",
+        "Value" to "What your stash is worth, and how many stacks are in overflow, as ARC Tracker counts them.",
+        "Loadout" to "What you're taking into a raid, from ARC Tracker. It isn't in your stash.",
     ), listOf("Slot", "Stack size", "Keep at least")),
     "map" to ScreenHelp("map", "Stash map", "Each tile is one slot; marked tiles change with the plan.", listOf(
         "Summary bar" to "How full your stash is, by category. Tap a part to jump to it.",
@@ -57,10 +64,11 @@ val HELP = mapOf(
         "Filters" to "Freed by the plan, kept for goals, or items spread over several stacks.",
     ), listOf("Slot", "Plan step", "Reserve")),
     "goals" to ScreenHelp("goals", "Goals", "Star a goal and the plan keeps materials for it.", listOf(
-        "Segments" to "Saving for, Quests, Projects, Research and Workshop.",
+        "Segments" to "Quests, Projects, Research and Workshop. Starred goals come first in each; Today lists everything you're saving for.",
         "Star" to "Saving for it: the plan keeps its materials.",
-        "Swipe left" to "Mark it done. Done goals fold into a Done section at the bottom.",
-        "Sync badge" to "ARC Tracker reported it done. It can't be reset by accident.",
+        "Swipe left" to "Mark it done (Learned, Researched or Built). Done goals fold into a section at the bottom.",
+        "Research" to "Like the bench in game: pick a level, then Blueprints, Designs or Research (weapon perks).",
+        "From ARC Tracker" to "ARC Tracker reported it, so it updates by itself on every sync.",
     ), listOf("Reserve", "Synced or manual")),
     "outpost" to ScreenHelp("outpost", "Outpost", "Your stash size and Outpost storage, synced when possible.", listOf(
         "Stash size" to "Synced from ARC Tracker. Size looks wrong? opens the picker with Ermal's expansions.",
@@ -93,7 +101,7 @@ fun TipBanner(id: String, modifier: Modifier = Modifier, onLearnMore: () -> Unit
 @Composable
 fun HelpButton(onClick: () -> Unit) = IconButton(onClick) { Icon(Icons.Outlined.Info, "About this screen") }
 
-/** The (i) sheet: a small annotated picture of the screen, what each numbered part does, and a short glossary. */
+/** The (i) sheet: each part of the screen with the icon it shows, what it does, and a short glossary. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HelpSheet(id: String, onDismiss: () -> Unit) {
@@ -101,12 +109,10 @@ fun HelpSheet(id: String, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
             Text(h.title, style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(12.dp))
-            Schematic(h.parts.size)
-            Spacer(Modifier.height(12.dp))
-            h.parts.forEachIndexed { i, (name, what) ->
-                Row(Modifier.padding(vertical = 6.dp)) {
-                    Badge(i + 1)
+            Spacer(Modifier.height(8.dp))
+            h.parts.forEach { (name, what) ->
+                Row(Modifier.padding(vertical = 8.dp)) {
+                    PartIcon(name)
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(name, style = MaterialTheme.typography.titleMedium)
                         Text(what, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -123,25 +129,20 @@ fun HelpSheet(id: String, onDismiss: () -> Unit) {
     }
 }
 
-@Composable
-private fun Badge(n: Int) = Box(Modifier.size(24.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-    Text("$n", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
-}
+private val PART_ICONS = mapOf(
+    "Ring" to Icons.Filled.DonutLarge, "Next steps" to Icons.Filled.Checklist, "Swipe left" to Icons.Filled.SwipeLeft, "Undo" to Icons.AutoMirrored.Filled.Undo,
+    "All steps" to Icons.AutoMirrored.Filled.List, "Sync line" to Icons.Filled.Sync, "List and Map" to Icons.Filled.GridView, "Sort" to Icons.AutoMirrored.Filled.Sort,
+    "Category chips" to Icons.Filled.FilterList, "Row" to Icons.Filled.TouchApp, "Sync and paste" to Icons.Filled.ContentPaste, "Summary bar" to Icons.Filled.BarChart,
+    "Tiles" to Icons.Filled.Apps, "Corner marks" to Icons.Filled.Bookmark, "After the plan" to Icons.Filled.Opacity, "Filters" to Icons.Filled.FilterAlt,
+    "Segments" to Icons.Filled.ViewWeek, "Star" to Icons.Filled.Star, "Research" to Icons.Filled.Science, "From ARC Tracker" to Icons.Filled.Sync,
+    "Stash size" to Icons.Filled.Inventory2, "Rooms" to Icons.Filled.MeetingRoom, "Furniture" to Icons.Filled.Chair, "Storage" to Icons.Filled.Inventory,
+    "Loadout" to Icons.Filled.Backpack, "Value" to Icons.Filled.Paid,
+)
 
-/** A phone-shaped outline with numbered blocks standing for the screen's parts, top to bottom. */
+/** The control a help entry is about, as the icon it shows in the app. */
 @Composable
-private fun Schematic(parts: Int) {
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.width(170.dp).clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            for (i in 1..parts) Row(
-                Modifier.fillMaxWidth().height(if (i == 2) 46.dp else 26.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) { Badge(i) }
-        }
-    }
+private fun PartIcon(name: String) = Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+    Icon(PART_ICONS[name] ?: Icons.Filled.Info, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
 }
 
 private data class IntroCard(val icon: ImageVector, val title: String, val body: String)

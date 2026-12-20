@@ -5,6 +5,10 @@ package app.stashopt.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.draw.clip
@@ -31,8 +35,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stashopt.core.*
 
-/** One step on Today, with what swiping it right does. */
-private data class NextStep(val key: String, val id: String, val title: String, val sub: String, val saved: Int, val done: () -> Unit)
+/** One step on Today: swiping right does it ([done]); swiping left hides it ([hide], null when it can't be hidden). */
+private data class NextStep(val key: String, val id: String, val title: String, val sub: String, val saved: Int, val hide: (() -> Unit)?, val done: () -> Unit)
 
 @Composable
 fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
@@ -45,6 +49,10 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
     var sheet by remember { mutableStateOf<String?>(null) }
     var all by rememberSaveable { mutableStateOf(false) }
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val recent by vm.recent.collectAsStateWithLifecycle()
+    var sugg by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { vm.clearRecent() } }
 
     if (s.inv.isEmpty()) Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
         TipBanner("today", Modifier.padding(bottom = 12.dp), openHelp)
@@ -58,49 +66,112 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
             TipBanner("today", Modifier.padding(bottom = 12.dp), openHelp)
             TodayHeader(s, p)
             WrongSizePrompt(s, p.usedNow) { go("outpost") }
+            SavingForCard(d, s, Modifier.padding(top = 12.dp)) { saving = true }
             val steps = nextSteps(vm, d, p)
             Text("Next steps", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
             if (steps.isEmpty()) Text("Nothing to do: the plan has no step that frees room right now.", style = MaterialTheme.typography.bodyMedium)
+            for (r in recent) key("r_" + r.key) { RecentRow(r) { vm.undoRecent(r) } }
             for (st in steps.take(5)) key(st.key) { SwipeStep(d, st) { sheet = st.id } }
-            if (steps.isNotEmpty()) Text("Swipe a step right when you have done it in game.", style = MaterialTheme.typography.bodySmall,
+            if (steps.isNotEmpty()) Text("Swipe right when done in game. Swipe left to stop suggesting it.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            TextButton({ all = !all }, Modifier.padding(top = 8.dp)) { Text(if (all) "Hide every step" else "See every step") }
-            if (all) StepsPage(vm, d, s, p, go, openSheet = { sheet = it })
+            SuggestionRows(s, Modifier.padding(top = 4.dp)) { sugg = it }
+            if (steps.size > 5 || all) FilledTonalButton({ all = !all }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) {
+                Text(if (all) "Show only the top 5" else "See all ${steps.size} steps", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Icon(if (all) Icons.Filled.ExpandLess else Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            }
+            if (all) StepsPage(vm, d, s, p, go, openSheet = { sheet = it }, openSuggestions = { sugg = it })
             else MetaForgeCredit()
         }
     }
     sheet?.let { ItemSheet(d, it) { sheet = null } }
+    sugg?.let { SuggestionSheet(vm, d, s, it) { sugg = null } }
+    if (saving) SavingForSheet(vm, d, s, comp.plan.reserve) { saving = false }
+}
+
+/** What you're saving for: a few goal icons and a count. Opens everything starred, with the materials kept. */
+@Composable
+private fun SavingForCard(d: GameData, s: AppState, modifier: Modifier = Modifier, open: () -> Unit) {
+    val goals = s.goals.mapNotNull { d.goalById[it] }.filter { it.id !in s.done }
+    if (goals.isEmpty()) return
+    AppCard(modifier.clickable(onClick = open)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Saving for ${goals.size} goal${if (goals.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                    for (g in goals.take(6)) GoalIcon(d, g, 32.dp)
+                    if (goals.size > 6) Text("+${goals.size - 6}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.CenterVertically))
+                }
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Open", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A step done a moment ago: one line with its own Undo, until Today is left. */
+@Composable
+private fun RecentRow(r: Recent, undo: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerLow)
+        .padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Filled.CheckCircle, null, tint = Good, modifier = Modifier.size(20.dp))
+        Text(r.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1)
+        TextButton(undo) { Text("Undo") }
+    }
 }
 
 private fun nextSteps(vm: MainViewModel, d: GameData, p: Plan): List<NextStep> = buildList {
-    for (c in p.crafts) d.byId[c.id]?.let { add(NextStep("c_" + c.id, c.id, "Craft ${fmt(c.crafts)} × ${it.n}", "Uses " + listQ(d, c.uses), c.slotsSaved) { vm.craftedOne(c.id) }) }
+    for (c in p.crafts) d.byId[c.id]?.let { add(NextStep("c_" + c.id, c.id, "Craft ${fmt(c.crafts)} × ${it.n}", "Uses " + listQ(d, c.uses), c.slotsSaved, { vm.never(c.id) }) { vm.craftedOne(c.id) }) }
     for (f in p.furniture) f.items.entries.firstOrNull()?.let { (id, _) ->
-        add(NextStep("m_" + f.furniture.uid, id, "Move to ${f.furniture.name}", listQ(d, f.items), f.used) { vm.didMove() })
+        add(NextStep("m_" + f.furniture.uid, id, "Move to ${f.furniture.name}", listQ(d, f.items), f.used, null) { vm.didMove() })
     }
-    for (sl in p.sells) d.byId[sl.id]?.let { add(NextStep("s_" + sl.id, sl.id, "Sell ${fmt(sl.qty)} × ${it.n}", "${fmt(sl.coins)} coins" + if (sl.recycleGets != null) ", or recycle" else "", sl.slotsFreed) { vm.sold(sl.id, sl.qty) }) }
-    for (h in p.handIn) d.byId[h.id]?.let { add(NextStep("h_" + h.id, h.id, "Hand in ${fmt(h.qty)} × ${it.n}", "${fmt(h.points)} Research Points", h.slotsFreed) { vm.handedIn(h.id, h.qty) }) }
+    for (sl in p.sells) d.byId[sl.id]?.let { add(NextStep("s_" + sl.id, sl.id, "Sell ${fmt(sl.qty)} × ${it.n}", "${fmt(sl.coins)} coins" + if (sl.recycleGets != null) ", or recycle" else "", sl.slotsFreed, { vm.never(sl.id) }) { vm.sold(sl.id, sl.qty) }) }
+    for (h in p.handIn) d.byId[h.id]?.let { add(NextStep("h_" + h.id, h.id, "Hand in ${fmt(h.qty)} × ${it.n}", "${fmt(h.points)} Research Points", h.slotsFreed, { vm.never(h.id) }) { vm.handedIn(h.id, h.qty) }) }
 }.sortedByDescending { it.saved }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SwipeStep(d: GameData, st: NextStep, open: () -> Unit) {
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v -> if (v == SwipeToDismissBoxValue.StartToEnd) { st.done(); true } else false })
-    SwipeToDismissBox(state, enableDismissFromEndToStart = false, modifier = Modifier.padding(vertical = 4.dp), backgroundContent = {
-        Box(Modifier.fillMaxSize().clip(MaterialTheme.shapes.medium).background(Good), contentAlignment = Alignment.CenterStart) {
-            Text("  Done", color = Color(0xFF00201A), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp))
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        when (v) {
+            SwipeToDismissBoxValue.StartToEnd -> { st.done(); true }
+            SwipeToDismissBoxValue.EndToStart -> { st.hide?.invoke(); st.hide != null }
+            else -> false
+        }
+    })
+    var menu by remember { mutableStateOf(false) }
+    val shape = MaterialTheme.shapes.medium
+    SwipeToDismissBox(state, enableDismissFromEndToStart = st.hide != null, modifier = Modifier.padding(vertical = 4.dp), backgroundContent = {
+        // Drawn only while swiping, so no colour shows around the card's rounded corners at rest.
+        when (state.dismissDirection) {
+            SwipeToDismissBoxValue.StartToEnd -> Box(Modifier.fillMaxSize().clip(shape).background(Good), contentAlignment = Alignment.CenterStart) {
+                Text("Done", color = Color(0xFF00201A), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 24.dp))
+            }
+            SwipeToDismissBoxValue.EndToStart -> Box(Modifier.fillMaxSize().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.CenterEnd) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 24.dp)) {
+                    Icon(Icons.Filled.VisibilityOff, null, Modifier.size(18.dp))
+                    Text("  Hide", fontWeight = FontWeight.Bold)
+                }
+            }
+            else -> {}
         }
     }) {
-        AppCard(Modifier.clickable(onClick = open)) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ItemIcon(d.byId[st.id], st.id, 44.dp)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(st.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                    Text(st.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+        Box {
+            AppCard(Modifier.combinedClickable(onClick = open, onLongClick = { menu = true })) {
+                Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ItemIcon(d.byId[st.id], st.id, 44.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text(st.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                        Text(st.sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("−${st.saved}", style = MaterialTheme.typography.titleLarge, color = Good, fontWeight = FontWeight.Bold)
+                        Text("slots", style = MaterialTheme.typography.labelSmall)
+                    }
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("−${st.saved}", style = MaterialTheme.typography.titleLarge, color = Good, fontWeight = FontWeight.Bold)
-                    Text("slots", style = MaterialTheme.typography.labelSmall)
-                }
+            }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem({ Text("Done") }, { menu = false; st.done() }, leadingIcon = { Icon(Icons.Filled.Check, null) })
+                st.hide?.let { h -> DropdownMenuItem({ Text("Don't suggest this") }, { menu = false; h() }, leadingIcon = { Icon(Icons.Filled.VisibilityOff, null) }) }
             }
         }
     }
@@ -195,7 +266,7 @@ fun CapacityBar(now: Int, after: Int, cap: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: (String) -> Unit, openSheet: (String) -> Unit) {
+private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: (String) -> Unit, openSheet: (String) -> Unit, openSuggestions: (String) -> Unit) {
     val over = p.usedAfter - s.slots
     Column(Modifier.fillMaxWidth()) {
         Text("Crafting saves ${p.before - p.afterCraft} slots, outpost furniture saves ${p.afterCraft - p.afterMove}. Materials for your goals and \"keep at least\" amounts are left alone.", style = MaterialTheme.typography.bodySmall)
@@ -217,7 +288,7 @@ private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: 
                     "value ${if (pct >= 0) "+" else ""}$pct%",
                     if (cs.recycleBack == null) "can't be recycled back" else "recycles back to less",
                 ).joinToString(" · "), color = if (cs.bigValueDrop || cs.recycleBack == null) Warn else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                Row { TextButton({ vm.never(cs.id) }) { Text("Never suggest this") }; TextButton({ openSheet(cs.id) }) { Text("Details") } }
+                Row { TextButton({ vm.craftedOne(cs.id) }) { Text("Crafted it") }; TextButton({ vm.never(cs.id) }) { Text("Don't suggest") }; TextButton({ openSheet(cs.id) }) { Text("Details") } }
             }
         }
         if (p.crafts.isNotEmpty()) Button({ vm.didCraft() }, Modifier.fillMaxWidth()) { Text("I crafted these, update my stash") }
@@ -259,6 +330,7 @@ private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: 
                     TextButton({ vm.sold(sl.id, sl.qty) }) { Text("Sold it") }
                     if (sl.recycleGets != null) TextButton({ vm.recycled(sl.id, sl.qty) }) { Text("Recycled it") }
                     TextButton({ vm.keepAll(sl.id) }) { Text("Always keep") }
+                    TextButton({ vm.never(sl.id) }) { Text("Don't suggest") }
                 }
             }
         }
@@ -275,10 +347,11 @@ private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: 
                             Text("Gives ${fmt(h.points)} Research Points (${it.rp} each)", style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    TextButton({ vm.handedIn(h.id, h.qty) }) { Text("Handed it in") }
+                    Row { TextButton({ vm.handedIn(h.id, h.qty) }) { Text("Handed it in") }; TextButton({ vm.never(h.id) }) { Text("Don't suggest") } }
                 }
             }
         }
+        SuggestionRows(s, Modifier.padding(top = 12.dp), openSuggestions)
         MetaForgeCredit()
     }
 }

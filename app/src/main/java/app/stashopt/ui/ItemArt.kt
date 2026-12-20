@@ -56,7 +56,7 @@ object Icons2 {
 }
 
 /** Rarity colours, as in the game: Common grey, Uncommon green, Rare blue, Epic purple, Legendary gold. */
-fun rarityColor(r: String?): Color = when (r?.lowercase()) {
+fun rarityColor(r: String?): Color = when (app.stashopt.core.Rarity.of(r)?.lowercase()) {
     "uncommon" -> Color(0xFF3E9C5A)
     "rare" -> Color(0xFF2F78C8)
     "epic" -> Color(0xFFB23FB0)

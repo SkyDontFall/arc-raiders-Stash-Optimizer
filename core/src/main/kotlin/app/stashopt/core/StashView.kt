@@ -21,7 +21,7 @@ data class StashSection(val category: StashCategory?, val ids: List<String>, val
 
 object StashView {
     private val RARITY = listOf("legendary", "epic", "rare", "uncommon", "common")
-    fun rarityRank(it: GameItem?): Int = RARITY.indexOf(it?.r?.lowercase()).let { r -> if (r < 0) RARITY.size else r }
+    fun rarityRank(it: GameItem?): Int = RARITY.indexOf(Rarity.of(it?.r)?.lowercase()).let { r -> if (r < 0) RARITY.size else r }
 
     /**
      * Arranges the stash for the list: filtered by name and by category ([only] empty = all),

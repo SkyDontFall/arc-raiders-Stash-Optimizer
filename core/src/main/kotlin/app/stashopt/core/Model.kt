@@ -51,6 +51,18 @@ data class Goal(
 @Serializable
 data class Station(val id: String, val n: String, val max: Int, val note: String? = null)
 
+/** Item rarity as the game shows it. MetaForge labels Amplified weapons "Amplified"; in game they are Legendary. */
+object Rarity {
+    fun of(r: String?): String? = if (r.equals("Amplified", ignoreCase = true)) "Legendary" else r
+
+    /** "Amplified Aphelion (Bigger Mag, Charged Burst)" -> ("Amplified Aphelion", "Bigger Mag · Charged Burst"). Other names unchanged. */
+    fun splitPerks(name: String): Pair<String, String?> {
+        val i = name.indexOf(" (")
+        if (!name.startsWith("Amplified ") || i < 0 || !name.endsWith(")")) return name to null
+        return name.substring(0, i) to name.substring(i + 2, name.length - 1).split(",").joinToString(" · ") { it.trim() }
+    }
+}
+
 object Groups {
     const val WORKSHOP = "Workshop upgrades"
     const val OUTPOST = "Outpost rooms"
@@ -156,6 +168,12 @@ data class AppState(
     val playerLevel: Int = 0,
     /** Blueprints ARC Tracker says are learned (MetaForge ids of the items they make). */
     val learned: Set<String> = emptySet(),
+    /** Stacks in overflow at the last ARC Tracker sync (0 = none or unknown). */
+    val arcOverflow: Int = 0,
+    /** The loadout at the last ARC Tracker sync: section (equipment, backpack...) to item id and count. */
+    val loadout: Map<String, Map<String, Int>> = emptyMap(),
+    /** Outpost furniture goal ids (f_...) to how many the user owns, when more than one. */
+    val ownedQty: Map<String, Int> = emptyMap(),
 )
 
 enum class Kind(val label: String) {

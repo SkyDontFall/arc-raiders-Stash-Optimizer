@@ -60,7 +60,7 @@ fun SetupScreen(vm: MainViewModel, startStep: Int, onSkip: () -> Unit, onFinish:
                 Text("The app reads your stash from your ARC Tracker account. ARC Tracker asks for two keys, both made on arctracker.io in about two minutes:")
                 Spacer(Modifier.height(8.dp))
                 Bullet("An app key, which tells ARC Tracker that Stash Optimizer is asking.")
-                Bullet("An API key, which is your permission. You tick only Stash, so the app can read your stash and nothing else.")
+                Bullet("An API key, which is your permission. You tick only what the app reads: Stash, Loadout, Hideout, Quests, Projects, Blueprints and Profile. It can read them and change nothing.")
                 Spacer(Modifier.height(8.dp))
                 Text("Each key is shown only once, so the app helps you paste it straight away.", style = MaterialTheme.typography.bodySmall)
                 Spacer(Modifier.height(16.dp))
@@ -85,7 +85,7 @@ fun SetupScreen(vm: MainViewModel, startStep: Int, onSkip: () -> Unit, onFinish:
                 steps = listOf(
                     "Tap the button below to open Settings on arctracker.io again.",
                     "In the Developer access box, tap Create API key (top right of the box).",
-                    "Name it \"Stash Optimizer\" and tick only Stash. Leave everything else unticked.",
+                    "Name it \"Stash Optimizer\" and tick Stash, Loadout, Hideout, Quests, Projects, Blueprints and Profile. Leave everything else unticked.",
                     "Copy the key it shows: it starts with arc_u1_.",
                 ),
                 pictures = { DeveloperAccessPicture(highlightApp = false) },
@@ -274,7 +274,7 @@ fun KeyHelpScreen() {
         Text("Settings → scroll to Developer access → tap \"Want to build an app?\" at the bottom of the box. That opens a different page, DEVELOPER APPS. Tap Register app, name it, and copy the key.")
         Spacer(Modifier.height(8.dp)); DeveloperAccessPicture(true); Spacer(Modifier.height(8.dp)); DeveloperAppsPicture()
         SectionTitle("API key (starts arc_u1_)")
-        Text("Settings → Developer access → Create API key. Tick only Stash, then copy the key.")
+        Text("Settings → Developer access → Create API key. Tick Stash, Loadout, Hideout, Quests, Projects, Blueprints and Profile, then copy the key.")
         Spacer(Modifier.height(8.dp)); DeveloperAccessPicture(false)
         SectionTitle("Good to know")
         Bullet("Each key is shown only once. If you lose one, delete it on arctracker.io and make a new one.")

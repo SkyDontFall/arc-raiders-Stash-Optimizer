@@ -117,6 +117,33 @@ object UserSync {
     }
 
     /** Player name and level from the profile, when present. */
+    /**
+     * GET /api/v2/user/loadout: section name (equipment, backpack, weapons, quick use...) to the items
+     * in it, matched to game item ids. Every array of items under data is a section, named by its key.
+     */
+    fun loadout(body: String, matcher: Matcher, manual: Map<String, String> = emptyMap()): Map<String, Map<String, Int>> {
+        val out = LinkedHashMap<String, MutableMap<String, Int>>()
+        fun walk(e: JsonElement?, key: String, depth: Int) {
+            if (e == null || depth > 4) return
+            when (e) {
+                is JsonArray -> for (x in e.take(200)) {
+                    val o = x as? JsonObject ?: continue
+                    val inner = o["item"] as? JsonObject
+                    val (id, name) = ids(inner ?: o)
+                    val m = matcher.match(id?.lowercase(), name, manual)
+                    if (m == null) { walk(o, key, depth + 1); continue }
+                    val q = (o.num("quantity", "count", "qty", "amount") ?: inner?.num("quantity", "count") ?: 1.0).toInt().coerceIn(1, Limits.MAX_QTY)
+                    val sec = out.getOrPut(key) { LinkedHashMap() }
+                    sec[m] = (sec[m] ?: 0) + q
+                }
+                is JsonObject -> for ((k, v) in e) if (k != "meta" && (v is JsonArray || v is JsonObject)) walk(v, k, depth + 1)
+                else -> {}
+            }
+        }
+        walk(root(body), "", 0)
+        return out.filterValues { it.isNotEmpty() }
+    }
+
     fun profile(body: String): Pair<String?, Int?> {
         val r = root(body) as? JsonObject ?: return null to null
         val o = (r["profile"] as? JsonObject) ?: (r["user"] as? JsonObject) ?: r

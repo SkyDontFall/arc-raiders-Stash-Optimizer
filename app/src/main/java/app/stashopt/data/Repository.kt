@@ -31,6 +31,9 @@ data class RefreshStatus(
 )
 
 /** One row of the check-before-saving list. */
+/** What a stash sync brings besides items: perk research goals done, and stacks in overflow. */
+data class SyncExtras(val perks: Set<String>, val overflow: Int?)
+
 data class ReviewRow(val key: String, val label: String, val qty: Int, val matched: String?)
 
 class Repository(private val ctx: Context, val vault: KeyVault) {
@@ -269,8 +272,12 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         return merged.values.toList()
     }
 
-    suspend fun applyRows(rows: List<ReviewRow>, replace: Boolean, capacity: Int?, fromSync: Boolean, used: Int? = null) =
-        update(fromSync = fromSync) { s -> withRows(s, rows, replace, capacity, fromSync, used) }
+    suspend fun applyRows(rows: List<ReviewRow>, replace: Boolean, capacity: Int?, fromSync: Boolean, used: Int? = null, extras: SyncExtras? = null) =
+        update(fromSync = fromSync) { s -> withRows(s, rows, replace, capacity, fromSync, used).let { if (extras != null) withExtras(it, extras) else it } }
+
+    /** Perks researched (marked done with the sync badge) and the overflow count, from the stash sync. */
+    private fun withExtras(s: AppState, e: SyncExtras): AppState =
+        GoalStates.syncDone(s, e.perks).copy(arcOverflow = e.overflow ?: 0)
 
     /**
      * The stash with the rows put in. A sync sets the stash size when ARC Tracker reports one, and
@@ -290,11 +297,12 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     // ---- ARC Tracker ----
 
-    data class Synced(val rows: List<ReviewRow>, val capacity: Int?, val raw: String, val used: Int? = null)
+    data class Synced(val rows: List<ReviewRow>, val capacity: Int?, val raw: String, val used: Int? = null, val extras: SyncExtras? = null)
 
     suspend fun fetchStash(profile: String = vault.active): Synced = withContext(Dispatchers.IO) {
         val r = arcTracker.fetchStash(profile)
-        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage, r.used)
+        val perks = _data.value?.let { ArcTrackerParser.perkGoals(r.research, it) } ?: emptySet()
+        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage, r.used, SyncExtras(perks, r.overflow))
     }
 
     /**
@@ -309,7 +317,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
             if (!arcTracker.hasKeys(p.id)) continue
             try {
                 val s = fetchStash(p.id)
-                updateProfile(p.id, fromSync = true) { st -> withRows(st, s.rows, true, s.capacity, true, s.used) }
+                updateProfile(p.id, fromSync = true) { st -> withRows(st, s.rows, true, s.capacity, true, s.used).let { x -> s.extras?.let { withExtras(x, it) } ?: x } }
                 syncHideout(p.id)
                 syncProgress(p.id)
                 anyOk = true
@@ -367,11 +375,14 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         get("projects", "Projects")?.let { done += UserSync.doneProjectPhases(it, d.goals) }
         var learned: Set<String>? = null
         get("blueprints", "Blueprints", mapOf("filter" to "learned"))?.let { val (items, goals) = UserSync.learnedBlueprints(it, d, m, assumeLearned = true); learned = items; done += goals }
+        var loadout: Map<String, Map<String, Int>>? = null
+        get("loadout", "Loadout")?.let { loadout = UserSync.loadout(it, m, _state.value.manualMatches) }
         var player: Pair<String?, Int?> = null to null
         get("profile", "Profile")?.let { player = UserSync.profile(it) }
         updateProfile(profile, fromSync = true) { s ->
             GoalStates.syncDone(s, done).copy(
                 learned = learned ?: s.learned,
+                loadout = loadout ?: s.loadout,
                 player = player.first ?: s.player, playerLevel = player.second ?: s.playerLevel,
             )
         }

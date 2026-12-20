@@ -97,6 +97,8 @@ private fun StashList(vm: MainViewModel, d: GameData, s: AppState, c: Computed?,
             }
             Text("${sort.label} · ${fmt(total)} slots", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+            StashSummary(d, s, Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+            LoadoutCard(d, s, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
         if (sections.isEmpty()) item { Text("Nothing matches.", Modifier.padding(20.dp)) }
         for (sec in sections) {
@@ -139,11 +141,13 @@ private fun StashRow(d: GameData, id: String, q: Int, slots: Int, reserve: Int?,
     Row(Modifier.fillMaxWidth().clickable(onClick = onTap).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         ItemIcon(it, id, 44.dp)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(it?.n ?: id, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+            val (name, perks) = Rarity.splitPerks(it?.n ?: id)
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+            perks?.let { p -> Text(p, style = MaterialTheme.typography.bodySmall, color = rarityColor("Legendary"), maxLines = 2) }
             Text(listOfNotNull(
                 if (showCategory) StashCategory.of(it).label else null,
                 "$slots slot${if (slots == 1) "" else "s"}",
-                reserve?.let { r -> "keeping ${fmt(r)}" } ?: keep?.let { k -> "keep ≥ ${fmt(k)}" },
+                reserve?.let { r -> "keeping ${fmt(r)}" } ?: keep?.let { k -> "Kept: ${fmt(k)}" },
             ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text("×" + fmt(q), style = MaterialTheme.typography.titleMedium)
@@ -174,7 +178,12 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
                 FilledTonalIconButton({ vm.delta(id, 1) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Add, "One more") }
             }
             NumberField(s.keep[id] ?: 0, { n -> vm.setKeep(id, n) }, "Keep at least", Modifier.fillMaxWidth().padding(top = 8.dp), blankZero = true)
-            Text("The plan never crafts, moves or sells below this amount.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val kept = s.keep[id] ?: 0
+            if (kept > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Always keeping ${fmt(kept)}. The plan never crafts, moves or sells below it.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                TextButton({ vm.stopKeeping(id) }) { Text("Stop keeping") }
+            } else Text("The plan never crafts, moves or sells below this amount.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ details = true }) { Text("Recipe and recycling") }
                 TextButton({ vm.removeItem(id); onDismiss() }) { Text("Remove", color = MaterialTheme.colorScheme.error) }

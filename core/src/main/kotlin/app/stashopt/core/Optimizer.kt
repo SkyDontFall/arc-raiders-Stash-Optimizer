@@ -187,6 +187,7 @@ class Optimizer(private val data: GameData) {
         for ((id, q) in inv2) {
             val it = data.byId[id] ?: continue
             if (it.t != "Trinket" && it.t != "Recyclable") continue
+            if (id in s.never) continue
             val r = res[id] ?: 0
             val m = q - r
             if (m <= 0) continue
@@ -215,7 +216,7 @@ class Optimizer(private val data: GameData) {
         // unless the Research Station is marked as not built.
         val handIn = if (s.bench["research_station"] == 0) emptyList() else inv2.mapNotNull { (id, q) ->
             val it = data.byId[id] ?: return@mapNotNull null
-            if (it.rp <= 0) return@mapNotNull null
+            if (it.rp <= 0 || id in s.never) return@mapNotNull null
             val m = q - (res[id] ?: 0)
             if (m <= 0) null else HandIn(id, m, safeMul(m, it.rp), slots(id, q) - slots(id, res[id] ?: 0))
         }.sortedByDescending { it.points }

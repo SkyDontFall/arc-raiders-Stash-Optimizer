@@ -25,7 +25,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stashopt.core.*
 
-private val SEGMENTS = listOf("Saving for", "Quests", "Projects", "Research", "Workshop")
+private val SEGMENTS = listOf("Quests", "Projects", "Research", "Workshop")
+
+/** The word the game uses for a finished goal of this kind. */
+fun doneWord(g: Goal): String = when {
+    g.k == "blueprint" -> "Learned"
+    g.g == Groups.RESEARCH -> "Researched"
+    g.st != null -> "Built"
+    g.g == Groups.FURNITURE -> "Owned"
+    else -> "Done"
+}
 
 @Composable
 fun GoalsScreen(vm: MainViewModel, openHelp: () -> Unit) {
@@ -39,20 +48,20 @@ fun GoalsScreen(vm: MainViewModel, openHelp: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             TipBanner("goals", Modifier.padding(vertical = 6.dp), openHelp)
-            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Four segments always fit on screen, so none hides off the edge.
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 SEGMENTS.forEachIndexed { i, l ->
-                    val n = when (i) { 0 -> s.goals.size; else -> 0 }
-                    FilterChip(tab == i, { tab = i }, { Text(if (i == 0 && n > 0) "$l ($n)" else l) })
+                    SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, SEGMENTS.size), icon = {}) {
+                        Text(l, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                    }
                 }
             }
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(bottom = 4.dp)) }
         }
         when (tab) {
-            0 -> GoalList(vm, d, s, res, { it.id in s.goals && it.g != Groups.RESEARCH || (it.g == Groups.RESEARCH && it.id in s.goals) },
-                "Everything you starred, across quests, projects, research, the workshop and Outpost furniture. The plan keeps their materials.", showDone = false, showMaterials = true)
-            1 -> GoalList(vm, d, s, res, { it.g == Groups.QUESTS }, "Quests that need items. ARC Tracker marks the ones you finished.")
-            2 -> GoalList(vm, d, s, res, { it.g == Groups.PROJECTS }, "Project phases. ARC Tracker marks the phases you finished.")
-            3 -> ResearchTab(vm, d, s, res)
+            0 -> GoalList(vm, d, s, res, { it.g == Groups.QUESTS }, "Quests that need items. Starred ones come first. ARC Tracker marks the ones you finished.")
+            1 -> GoalList(vm, d, s, res, { it.g == Groups.PROJECTS }, "Project phases. Starred ones come first. ARC Tracker marks the phases you finished.")
+            2 -> ResearchTab(vm, d, s, res)
             else -> WorkshopTab(vm, d, s, res)
         }
     }
@@ -160,23 +169,66 @@ private fun UpgradeRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal, isN
     }
 }
 
+/** The Research Station as in game: a level picker, then Blueprints, Designs and Research (weapon perks). */
 @Composable
 private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>) {
     var kind by rememberSaveable { mutableStateOf("blueprint") }
+    val stationLv = (s.bench["research_station"] ?: 1).coerceIn(1, 4)
+    var level by rememberSaveable { mutableIntStateOf(stationLv) }
     val pts = s.inv.entries.sumOf { (id, q) -> (d.byId[id]?.rp ?: 0).toLong() * q }
     val need = d.goals.filter { it.g == Groups.RESEARCH && it.id in s.goals && it.id !in s.done }.sumOf { it.rp.toLong() }
     val all = remember(d) { d.goals.filter { it.g == Groups.RESEARCH } }
+    val levels = remember(all) { all.map { it.lv }.filter { it > 0 }.distinct().sorted().ifEmpty { listOf(1) } }
+    val tabs = listOf("blueprint" to "Blueprints", "design" to "Designs", "perk" to "Research")
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
-            Text("Each research costs Research Points and materials. Tick what you want and the plan keeps the materials.", style = MaterialTheme.typography.bodySmall)
             if (all.isEmpty() || d.items.none { it.rp > 0 }) DataMissingNote(vm, "Research isn't fully in your game data yet, so research books may show as unknown. Update game data to add it.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-                Card(Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text(fmt(pts), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("points in your research items", style = MaterialTheme.typography.labelSmall) } }
-                Card(Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text(fmt(need), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (need > pts) Warn else Good); Text("points for what you ticked", style = MaterialTheme.typography.labelSmall) } }
+            // Level picker, like the bench's LEVEL 01 to 04.
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                BenchIcon("research_station", 32.dp, Modifier.padding(end = 10.dp))
+                Text("LEVEL", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(8.dp))
+                SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                    levels.forEachIndexed { i, l ->
+                        SegmentedButton(level == l, { level = l }, SegmentedButtonDefaults.itemShape(i, levels.size), icon = {}) { Text("%02d".format(l)) }
+                    }
+                }
             }
+            if (s.bench["research_station"] != null) Text(
+                if (level <= stationLv) "Your Research Station is level $stationLv." else "Needs Research Station level $level. Yours is level $stationLv.",
+                style = MaterialTheme.typography.bodySmall, color = if (level <= stationLv) MaterialTheme.colorScheme.onSurfaceVariant else Warn,
+            )
+            // The bench's three tabs, with the game's names.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 10.dp)) {
+                for ((k, label) in tabs) {
+                    val n = all.count { it.k == k && it.lv == level }
+                    val on = kind == k
+                    Surface(onClick = { kind = k }, shape = CircleShape,
+                        color = if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, if (on) MaterialTheme.colorScheme.onSurface else LocalLook.current.hairline)) {
+                        Text("${label.uppercase()}  $n", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                            color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                Card(Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text(fmt(pts), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("Research Points in your research items", style = MaterialTheme.typography.labelSmall) } }
+                Card(Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text(fmt(need), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (need > pts) Warn else Good); Text("points for what you starred", style = MaterialTheme.typography.labelSmall) } }
+            }
+            Text(when (kind) {
+                "perk" -> "Weapon perks for Amplified weapons. Each needs its task done in raids first. Researched perks sync from ARC Tracker."
+                "design" -> "Outpost furniture designs. Researched designs can then be crafted."
+                else -> "Blueprints you research here. Learned blueprints sync from ARC Tracker."
+            }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        val list = all.filter { it.k == kind && it.lv == level }.sortedWith(compareBy({ it.id in s.done }, { it.id !in s.goals }, { it.n }))
+        if (list.isEmpty()) item { Text("Nothing at this level.", Modifier.padding(vertical = 16.dp)) }
+        items(list, key = { it.id }) { g -> GoalRow(vm, d, s, g, extra = "${fmt(g.rp.toLong())} points") }
+        item {
             val rpItems = d.items.filter { it.rp > 0 }.sortedBy { it.rp }
             if (rpItems.isNotEmpty()) {
-                Text("Hand these in at the Research Station for points:", style = MaterialTheme.typography.labelMedium)
+                SectionTitle("Hand in for Research Points")
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                     for (it in rpItems) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp)) {
                         ItemIcon(it, it.id, 44.dp)
@@ -186,21 +238,6 @@ private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
                     }
                 }
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((k, label) in listOf("blueprint" to "Blueprints", "perk" to "Perks", "design" to "Designs")) {
-                    FilterChip(kind == k, { kind = k }, { Text("$label (${all.count { it.k == k }})") })
-                }
-            }
-        }
-        val list = all.filter { it.k == kind }.groupBy { it.lv }.toSortedMap()
-        for ((lv, gs) in list) {
-            item(key = "rl_$kind$lv") {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) {
-                    BenchIcon("research_station", 28.dp, Modifier.padding(end = 8.dp))
-                    Text("Research Station level $lv", style = MaterialTheme.typography.titleMedium)
-                }
-            }
-            items(gs, key = { it.id }) { g -> GoalRow(vm, d, s, g, extra = "${fmt(g.rp.toLong())} points") }
         }
     }
 }
@@ -245,7 +282,7 @@ fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: Stri
     })
     SwipeToDismissBox(state, enableDismissFromStartToEnd = false, gesturesEnabled = !synced, backgroundContent = {
         Box(Modifier.fillMaxSize().background(if (st == GoalState.DONE) MaterialTheme.colorScheme.surfaceContainerHigh else Good), contentAlignment = Alignment.CenterEnd) {
-            Text(if (st == GoalState.DONE) "Not done" else "Done", fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 20.dp),
+            Text(if (st == GoalState.DONE) "Not ${doneWord(goal).lowercase()}" else doneWord(goal), fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 20.dp),
                 color = if (st == GoalState.DONE) MaterialTheme.colorScheme.onSurface else Color(0xFF00201A))
         }
     }) {
@@ -255,14 +292,14 @@ fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: Stri
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(goal.n, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
                     val sub = listOfNotNull(
-                        if (st == GoalState.DONE) (if (synced) "Done · from ARC Tracker" else "Done") else if (goal.req.isNotEmpty()) "Have $have of ${goal.req.size}" else null,
+                        if (st == GoalState.DONE) (if (synced) "${doneWord(goal)} · from ARC Tracker" else doneWord(goal)) else if (goal.req.isNotEmpty()) "Have $have of ${goal.req.size}" else null,
                         extra, goal.pre?.takeIf { goal.g != Groups.RESEARCH && goal.g != Groups.FURNITURE },
                     ).joinToString(" · ")
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall,
                         color = if (st != GoalState.DONE && goal.req.isNotEmpty() && have == goal.req.size) Good else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (synced) Icon(Icons.Filled.CloudDone, "Synced from ARC Tracker", tint = Good, modifier = Modifier.size(20.dp))
-                else if (st != GoalState.DONE) IconButton({ vm.setGoalState(goal.id, if (st == GoalState.SAVING) GoalState.NONE else GoalState.SAVING) }, enabled = goal.req.isNotEmpty() || st == GoalState.SAVING) {
+                if (st == GoalState.DONE) Icon(Icons.Filled.CheckCircle, doneWord(goal), tint = Good, modifier = Modifier.padding(12.dp).size(20.dp))
+                else IconButton({ vm.setGoalState(goal.id, if (st == GoalState.SAVING) GoalState.NONE else GoalState.SAVING) }, enabled = goal.req.isNotEmpty() || st == GoalState.SAVING) {
                     Icon(if (st == GoalState.SAVING) Icons.Filled.Star else Icons.Filled.StarBorder, if (st == GoalState.SAVING) "Saving for it" else "Save for it",
                         tint = if (st == GoalState.SAVING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -270,10 +307,25 @@ fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: Stri
             if (expanded) {
                 if (goal.req.isNotEmpty()) Box(Modifier.padding(start = 52.dp, top = 6.dp)) { TileRow(d, goal.req, width = 40.dp, showNames = false) }
                 for (x in goal.x) Text("• $x", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 52.dp))
-                if (!synced) TextButton({ vm.setGoalState(goal.id, if (st == GoalState.DONE) GoalState.NONE else GoalState.DONE) }, Modifier.padding(start = 40.dp)) {
-                    Text(if (st == GoalState.DONE) "Mark as not done" else "Mark as done")
+                if (synced) Text("ARC Tracker says this is ${doneWord(goal).lowercase()}, so it updates by itself on every sync.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 52.dp, top = 6.dp))
+                else TextButton({ vm.setGoalState(goal.id, if (st == GoalState.DONE) GoalState.NONE else GoalState.DONE) }, Modifier.padding(start = 40.dp)) {
+                    Text(if (st == GoalState.DONE) "Mark as not ${doneWord(goal).lowercase()}" else "Mark as ${doneWord(goal).lowercase()}")
                 }
             }
+        }
+    }
+}
+
+/** Everything starred, across every kind, with the materials the plan keeps for them. Opened from Today. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SavingForSheet(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Text("Saving for", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
+        Box(Modifier.heightIn(max = 640.dp)) {
+            GoalList(vm, d, s, res, { it.id in s.goals }, "Everything you starred: quests, projects, research, the workshop and Outpost furniture. The plan keeps their materials.",
+                showDone = false, showMaterials = true)
         }
     }
 }
@@ -298,7 +350,7 @@ private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<Strin
         items(open.sortedWith(compareBy({ it.id !in s.goals }, { it.g }, { it.n })), key = { it.id }) { g -> GoalRow(vm, d, s, g) }
         if (showDone && done.isNotEmpty()) {
             item(key = "done_h") {
-                ListItem(headlineContent = { Text("Done (${done.size})", fontWeight = FontWeight.SemiBold) },
+                ListItem(headlineContent = { Text("${done.firstOrNull()?.let(::doneWord) ?: "Done"} (${done.size})", fontWeight = FontWeight.SemiBold) },
                     trailingContent = { Icon(if (doneOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null) },
                     modifier = Modifier.clickable { doneOpen = !doneOpen })
             }

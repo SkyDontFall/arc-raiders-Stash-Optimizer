@@ -80,7 +80,8 @@ class MetaForgeClient(private val vault: KeyVault) {
     } catch (e: Exception) { Errors.plain(e) }
 }
 
-data class StashResult(val entries: List<StashEntry>, val capacity: Int?, val rawFirstPage: String, val used: Int? = null)
+data class StashResult(val entries: List<StashEntry>, val capacity: Int?, val rawFirstPage: String, val used: Int? = null,
+    val research: List<String> = emptyList(), val overflow: Int? = null)
 
 /** ARC Tracker: GET /api/v2/user/stash and /api/v2/user/hideout with keys; public game data without keys. */
 class ArcTrackerClient(private val vault: KeyVault) {
@@ -107,6 +108,8 @@ class ArcTrackerClient(private val vault: KeyVault) {
         var cap: Int? = null
         var used: Int? = null
         var raw = ""
+        val research = ArrayList<String>()
+        var overflow: Int? = null
         for (page in 1..20) {
             val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/stash")
                 .addQueryParameter("locale", "en").addQueryParameter("page", page.toString())
@@ -120,9 +123,11 @@ class ArcTrackerClient(private val vault: KeyVault) {
             all += p.entries
             cap = cap ?: p.capacity
             used = used ?: p.used
+            research += p.research
+            overflow = overflow ?: p.overflow
             if (!p.hasMore) break
         }
-        return StashResult(all, cap, raw, used)
+        return StashResult(all, cap, raw, used, research, overflow)
     }
 
     class MissingKeys : Exception()
@@ -156,7 +161,7 @@ class ArcTrackerClient(private val vault: KeyVault) {
      * Needs its scope ticked on the API key; a 403 means it isn't.
      */
     suspend fun fetchUser(path: String, params: Map<String, String> = emptyMap(), profile: String = vault.active): String {
-        require(path in setOf("quests", "projects", "blueprints", "profile"))
+        require(path in setOf("quests", "projects", "blueprints", "profile", "loadout"))
         if (!hasKeys(profile)) throw MissingKeys()
         val b = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/$path").addQueryParameter("locale", "en")
         for ((k, v) in params) b.addQueryParameter(k, v)

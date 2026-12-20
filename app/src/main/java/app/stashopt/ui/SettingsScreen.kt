@@ -49,6 +49,7 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
             }
         }
         AppearanceSection()
+        SuggestionsSection(vm)
         HelpSection(openKeys = openHelp)
         SectionTitle("ARC Tracker")
         val profiles by vm.profiles.collectAsStateWithLifecycle()
@@ -216,6 +217,23 @@ private fun ThemeRow(t: AppTheme, chosen: Boolean, pick: () -> Unit) {
         }
         RadioButton(chosen, pick)
     }
+}
+
+/** Settings → Suggestions: hidden steps and always-kept items, each opening its sheet. */
+@Composable
+private fun SuggestionsSection(vm: MainViewModel) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val s by vm.state.collectAsStateWithLifecycle()
+    val d = data ?: return
+    var open by remember { mutableStateOf<String?>(null) }
+    SectionTitle("Suggestions")
+    AppCard {
+        Column {
+            ListItem(headlineContent = { Text("Hidden steps") }, trailingContent = { Text("${s.never.size}") }, modifier = Modifier.clickable { open = HIDDEN })
+            ListItem(headlineContent = { Text("Always kept") }, trailingContent = { Text("${s.keep.count { it.value > 0 }}") }, modifier = Modifier.clickable { open = KEPT })
+        }
+    }
+    open?.let { SuggestionSheet(vm, d, s, it) { open = null } }
 }
 
 /** Settings → Help: replay the intro, show the tips again, find your keys. */
