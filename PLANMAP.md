@@ -1,0 +1,60 @@
+# PLANMAP
+Dense map for future sessions. Read first; update in the same commit as any change. Terse by design.
+
+## Rules
+- Every change set: commit + push to `main`, message = what + why (bullets). One logical set per commit.
+- Release = bump `versionCode`/`versionName` (app/build.gradle.kts), signed APK -> `releases/`, README version line.
+- Signing: keystore never committed (`keystore.properties`, `*.jks` ignored). Key kept in project files `stash-optimizer/android/signing-key/`.
+- Update this file's STATE + DECISIONS + PLAN when anything here goes stale.
+
+## STATE
+v1.5.0 (code 6) on main. Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
+Build: `./gradlew :core:test` ; `./gradlew :app:assembleRelease`.
+
+## LAYOUT
+core/ (pure Kotlin, unit-tested)
+- Model.kt: GameData, GameItem(id,n,b=benches,bl=bench lvl,q,rp=research pts), Goal(id,g=group,n,req,lv,st,rp,k,pre,x), Station, AppState(inv,goals,done,bench,slots,slotsFrom,furn,...)
+- Optimizer.kt: Plan(usedNow,usedAfter,reserve,steps,...). Keeps materials for goals in `goals - done`.
+- StashSize.kt: 64 + 24*(lvl-1), lvl 1..12 (328 max) + 12/Expedition. FROM_ARC vs FROM_YOU. NOT yet: Ermal Stash Expansion (+12 each).
+- Workshop.kt, GameDataBuilder.kt (buildSnapshot task), ArcTrackerParser.kt (stash JSON -> entries, capacity, used), Matcher.kt (name norm), Profiles.kt, Backup.kt, Limits.kt, DataHealth.kt
+app/src/main/java/app/stashopt/
+- ui/AppRoot.kt: Scaffold, NavHost, bottom tabs plan|stash|goals|storage|load; overlays settings|debug|keyhelp; setup?step=
+- ui/PlanScreen.kt: header + HorizontalPager(Steps, Stash map). ui/StashMapUi.kt: slot grid (12 cols, big squares).
+- ui/GoalsScreen.kt: tabs Workshop|Goals|Research. GoalRow = Checkbox(toggleGoal) + FilterChip Done(toggleDone).
+- ui/StorageScreen.kt: stash size picker (StashSizeUi.kt) + Outpost furniture (manual, s.furn).
+- ui/MainViewModel.kt: state flows, change{} with undo, toggleGoal/toggleDone/setStationLevel/readHideoutLevels.
+- data/Repository.kt: persistence, game data choice (bundled vs refreshed), sync.
+- net/Clients.kt: MetaForge (items, public) ; ARC Tracker `/api/v2/user/stash` (paged 500), `/api/v2/user/hideout`, public `/api/hideout|projects`. Headers X-App-Key + Bearer user key (KeyVault, Tink).
+- ui/ItemArt.kt: icons assets/icons/<id>.webp, refreshed in files/icons. BenchIcons.kt: station icons.
+- widget/StashWidget.kt, work/Jobs.kt (background sync).
+assets: gamedata.json (MetaForge snapshot), arctracker.json (tools/at/build_arctracker.py from research.txt), community.json, icons/
+tools/: extract_community.py, at/ (ARC Tracker data builder)
+
+## DATA SOURCES
+ARC Tracker REST (docs arctracker.io/developers/docs). User, scoped key:
+stash(stash:read, has capacity+used) | hideout(hideout:read) | quests(quests:read) | projects(projects:read, season) | blueprints(blueprints:read, learned/missing) | profile | loadout | rounds.
+USED: stash, hideout. UNUSED (planned): quests, projects, blueprints, profile.
+NOT AVAILABLE anywhere: owned Outpost furniture, perk/design research done. Outpost rooms installed = Research Station level (1 room per level, 4 = all).
+Ermal (Nomadic Envoys trader): Stash Expansion +12 slots, 200k coins of items; max count unknown. Expedition Vault (<=5) is not stash.
+MetaForge: items, prices, recipes, icons.
+
+## KNOWN BUGS
+- Plan tab opens Storage: in-screen `go("storage")` pushes Storage on top of Plan; tab tap saves it under Plan (popUpTo start + saveState); Plan tab restoreState brings it back. Fix: route in-screen links through tab-switch helper; reselect tab = pop to root; nav test.
+- Done chip has no visible effect (only drops reserve). Merge tick+Done into one state.
+
+## DECISIONS
+- Goal state = none | saving | done(synced or manual). Done collapses into "Done (n)" section.
+- Synced size is default; hand picker is fallback: level + expeditions + Ermal expansions.
+- Stash map: summary segmented bar, 10-col icon tiles w/ counts, sticky group headers, plan corner marks, bottom-sheet detail (no scroll jump), filters, list view.
+- 2.0 nav: Today | Stash (incl. Load/sync) | Goals (segments) | Outpost; Settings + account under avatar. Apple HIG feel in Compose: large titles, inset grouped lists, sheets, swipe actions. Dark #0B0B0C, card #1C1C1E, accent ARC yellow #F2C14E, Inter.
+- Icons on every item mention (20/32/44); blueprint = product icon + corner mark; fallback rarity tile + initials.
+
+## PLAN (in order)
+- [ ] 1.5.1 Plan-tab nav bug; tick+Done -> one state; stash size picker + Ermal expansions
+- [ ] 1.6 sync quests/projects/blueprints/profile; derive Outpost rooms; auto-done goals w/ sync badge; icons everywhere
+- [ ] 1.7 new stash map; furniture catalogue (103 pieces, ARC Tracker get_outposts) + Own/Want-to-craft goals
+- [ ] 2.0 4-tab nav, visual language, Today screen
+Full plan doc + mockups: linked from the project thread "Plan app UI and UX redesign".
+
+## HISTORY
+1.0 paste list -> plan | 1.1 | 1.2 icons | 1.3 workshop/Outpost/projects/Research | 1.4 game data sync | 1.5 stash size, accounts, swipe Plan, bench icons
