@@ -51,8 +51,9 @@ private fun WorkshopTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Text("Set each station's level. The plan then only suggests crafts you can make, and shows what the next upgrade needs.", style = MaterialTheme.typography.bodySmall)
-            if (hasArc) OutlinedButton({ vm.readHideoutLevels() }, Modifier.padding(top = 6.dp)) { Text("Read my levels from ARC Tracker") }
-            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 4.dp)) }
+            if (d.stations.isEmpty()) DataMissingNote(vm, "Workshop stations aren't in your game data yet. Update game data to see your stations and levels.")
+            else if (hasArc) OutlinedButton({ vm.readHideoutLevels() }, Modifier.padding(top = 6.dp)) { Text("Read my levels from ARC Tracker") }
+            if (d.stations.isNotEmpty()) note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 4.dp)) }
         }
         items(d.stations, key = { "st_" + it.id }) { st -> StationCard(vm, d, s, st) }
         if (d.workshopAt > 0) item {
@@ -143,6 +144,7 @@ private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Text("Each research costs Research Points and materials. Tick what you want and the plan keeps the materials.", style = MaterialTheme.typography.bodySmall)
+            if (all.isEmpty() || d.items.none { it.rp > 0 }) DataMissingNote(vm, "Research isn't fully in your game data yet, so research books may show as unknown. Update game data to add it.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                 Card(Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text(fmt(pts), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold); Text("points in your research items", style = MaterialTheme.typography.labelSmall) } }
                 Card(Modifier.weight(1f)) { Column(Modifier.padding(10.dp)) { Text(fmt(need), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = if (need > pts) Warn else Good); Text("points for what you ticked", style = MaterialTheme.typography.labelSmall) } }
@@ -203,6 +205,12 @@ private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<Strin
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Text(intro, style = MaterialTheme.typography.bodySmall)
+            val missing = listOfNotNull(
+                "Outpost rooms".takeIf { Groups.OUTPOST in groupsShown && d.goals.none { it.g == Groups.OUTPOST } },
+                "projects".takeIf { Groups.PROJECTS in groupsShown && d.goals.none { it.g == Groups.PROJECTS } },
+                "quests".takeIf { Groups.QUESTS in groupsShown && d.goals.none { it.g == Groups.QUESTS } },
+            )
+            if (missing.isNotEmpty()) DataMissingNote(vm, "${missing.joinToString(" and ").replaceFirstChar { it.uppercase() }} aren't in your game data yet. Update game data to add them.")
             OutlinedTextField(q, { q = it.take(80) }, label = { Text(hint) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
         }
         for ((g, gs) in groups) {

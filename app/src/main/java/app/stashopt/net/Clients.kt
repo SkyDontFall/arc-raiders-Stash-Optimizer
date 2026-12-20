@@ -150,6 +150,13 @@ object Errors {
         else -> if (e.message == "Response too large") "The site sent far more data than expected, so it was ignored." else "Something went wrong. Try again later."
     }
 
+    fun metaForge(e: Throwable): String = when {
+        e is HttpFailure && e.code == 429 -> "MetaForge limited requests for now. Try again in an hour, or add a MetaForge key in Settings to raise the limit."
+        e is HttpFailure && e.code in 500..599 -> "MetaForge is having problems (error ${e.code}). Try again later."
+        e is HttpFailure -> "MetaForge refused the request (error ${e.code}). Try again later."
+        else -> plain(e)
+    }
+
     fun arcTracker(e: Throwable): String = when (e) {
         is ArcTrackerClient.MissingKeys -> "Add both ARC Tracker keys first: the app key and the API key."
         is HttpFailure -> when (e.code) {

@@ -88,6 +88,7 @@ fun AppRoot(firstLaunch: Boolean, requestedTab: MutableState<String?>, vm: MainV
         snackbarHost = { SnackbarHost(snack) },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            GameDataBanner(vm)
             if (busy != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(busy!!, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))

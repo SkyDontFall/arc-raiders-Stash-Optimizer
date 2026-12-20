@@ -66,7 +66,14 @@ data class GameData(
     /** When the workshop, project and research costs were published, and by whom. */
     val workshopAt: Long = 0,
     val workshopSource: String = "",
+    /** Format version of this file. A saved file older than [CURRENT_VERSION] is not used. */
+    val dv: Int = 0,
 ) {
+    companion object {
+        /** Raise this whenever the app starts needing data that older saved files don't have. */
+        const val CURRENT_VERSION = 1
+    }
+
     @kotlinx.serialization.Transient
     val byId: Map<String, GameItem> = items.associateBy { it.id }
     @kotlinx.serialization.Transient

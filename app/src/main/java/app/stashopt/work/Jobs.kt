@@ -14,7 +14,9 @@ object Jobs {
     fun scheduleWeeklyRefresh(ctx: Context) {
         val req = PeriodicWorkRequestBuilder<GameDataWorker>(7, TimeUnit.DAYS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setInitialDelay(1, TimeUnit.DAYS)
+            // The app fetches data itself when it opens after an install or update, so the
+            // background job only needs to start a little later, not a day later.
+            .setInitialDelay(1, TimeUnit.HOURS)
             .build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(REFRESH, ExistingPeriodicWorkPolicy.KEEP, req)
     }
@@ -41,7 +43,10 @@ class SyncWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, 
 
 class GameDataWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result = try {
-        applicationContext.repo.refreshGameData { }
+        val repo = applicationContext.repo
+        repo.ensureLoaded()
+        // Skip when the app refreshed within the last hour.
+        if (System.currentTimeMillis() - repo.refreshStatus.value.lastOkAt > 60 * 60 * 1000L) repo.refreshGameData(app.stashopt.BuildConfig.VERSION_CODE) { }
         Result.success()
     } catch (e: Exception) {
         if (runAttemptCount < 2) Result.retry() else Result.failure()

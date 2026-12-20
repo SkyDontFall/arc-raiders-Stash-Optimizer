@@ -6,6 +6,8 @@ import androidx.glance.appwidget.updateAll
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.stashopt.core.*
+import app.stashopt.BuildConfig
+import app.stashopt.data.RefreshStatus
 import app.stashopt.data.Repository
 import app.stashopt.data.ReviewRow
 import app.stashopt.net.Errors
@@ -25,6 +27,11 @@ data class Review(val source: String, val rows: List<ReviewRow>, val capacity: I
 }
 
 data class Computed(val plan: Plan, val grid: List<Optimizer.Cell>)
+
+/** The game data banner at the top of every screen. */
+data class DataBanner(val text: String, val state: State) {
+    enum class State { RUNNING, OK, FAILED }
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -55,10 +62,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val debugRaw = MutableStateFlow<Map<String, String>>(emptyMap())
     private var lastStashRaw = ""
 
+    val refreshStatus: StateFlow<RefreshStatus> = repo.refreshStatus
+    /** What the current game data has, counted. Null until it has loaded. */
+    val health: StateFlow<DataHealth?> = repo.data.map { it?.let(DataHealth::of) }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val banner = MutableStateFlow<DataBanner?>(null)
+    /** True while game data is being downloaded. */
+    val updatingData: StateFlow<Boolean> = banner.map { it?.state == DataBanner.State.RUNNING }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     init {
         viewModelScope.launch {
             repo.ensureLoaded()
             refreshKeyInfo()
+            // First open after an install or update, data older than a week, or data with parts missing:
+            // fetch the latest game data once so the app starts from a complete base.
+            if (repo.needsAutoRefresh(BuildConfig.VERSION_CODE)) refreshData()
         }
     }
 
@@ -264,16 +281,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         setConn(ok, msg)
     }
 
-    fun refreshData() = viewModelScope.launch {
-        busy.value = "Refreshing game data from MetaForge…"
-        try {
-            when (val r = repo.refreshGameData { busy.value = it }) {
-                is Repository.RefreshResult.Ok -> say("Game data updated: ${r.items} items, ${r.goals} goals" + (if (r.dropped > 0) " (${r.dropped} bad records skipped)" else "") +
-                    if (r.workshopLive) ". Workshop costs are from ARC Tracker today." else ". Workshop costs are the copy that came with the app.")
-                is Repository.RefreshResult.Kept -> say(r.why)
+    /** Downloads the latest game data, showing progress and the outcome in the banner. */
+    fun refreshData() {
+        if (updatingData.value) return
+        val start = DataBanner("Getting the latest game data from MetaForge…", DataBanner.State.RUNNING)
+        banner.value = start
+        viewModelScope.launch {
+            val result = try {
+                when (val r = repo.refreshGameData(BuildConfig.VERSION_CODE) { banner.value = DataBanner(it, DataBanner.State.RUNNING) }) {
+                    is Repository.RefreshResult.Ok -> {
+                        val h = r.health
+                        DataBanner("Game data updated: ${fmt(h.items)} items, ${h.stations} workshop stations, ${h.outpost} Outpost rooms, " +
+                            "${h.projects} projects, ${h.quests} quests, ${h.research} researches" +
+                            (if (r.dropped > 0) " (${r.dropped} bad records skipped)" else "") + ".", DataBanner.State.OK)
+                    }
+                    is Repository.RefreshResult.Kept -> DataBanner(r.why, DataBanner.State.FAILED)
+                }
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) {
+                DataBanner("Couldn't get the latest game data. ${Errors.metaForge(e)} The app is using the game data it has.", DataBanner.State.FAILED)
             }
-        } catch (e: Exception) { say("Couldn't refresh, so the app kept the game data it had. " + Errors.plain(e)) }
-        busy.value = null
+            banner.value = result
+            if (result.state == DataBanner.State.OK) {
+                rematchReview()
+                // Fill in the Workshop tab straight away when ARC Tracker is set up.
+                if (keys.value[KeyKind.ARC_APP]?.set == true && keys.value[KeyKind.ARC_USER]?.set == true) hideoutNote.value = repo.syncHideout()
+                else if (hideoutNote.value == Repository.NO_STATIONS_NOTE) hideoutNote.value = null
+                delay(8000)
+                if (banner.value === result) banner.value = null
+            }
+        }
+    }
+
+    fun dismissBanner() { if (!updatingData.value) banner.value = null }
+
+    /** After new game data arrives, try again to match the rows that weren't matched. */
+    private fun rematchReview() {
+        val r = review.value ?: return
+        review.value = r.copy(rows = r.rows.map { row -> if (row.matched != null) row else row.copy(matched = repo.match(null, row.label) ?: repo.match(row.label, null)) })
     }
     fun setBgSync(on: Boolean, unmetered: Boolean) {
         change(record = false) { s -> s.copy(bgSync = on, bgUnmetered = unmetered) }
