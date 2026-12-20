@@ -351,6 +351,9 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     fun needsAutoRefresh(versionCode: Int, now: Long = System.currentTimeMillis()): Boolean {
         val d = _data.value ?: return false
         val st = _status.value
+        // After a failed try, wait before trying again by itself, so a bad connection doesn't
+        // bring the same error back on every launch. Update game data in Settings still works any time.
+        if (st.lastError != null && now - st.lastTryAt in 0 until RETRY_AFTER_FAIL_MS) return false
         return st.okVersion != versionCode || now - maxOf(d.metaforgeAt, st.lastOkAt) > STALE_MS || !DataHealth.of(d).complete
     }
 
@@ -451,6 +454,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     companion object {
         const val STALE_MS = 7L * 24 * 60 * 60 * 1000
+        const val RETRY_AFTER_FAIL_MS = 6L * 60 * 60 * 1000
         const val NO_STATIONS_NOTE = "Your game data has no workshop stations to put your levels on. Update game data, then read your levels again."
     }
 

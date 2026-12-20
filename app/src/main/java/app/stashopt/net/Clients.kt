@@ -23,15 +23,25 @@ class MetaForgeClient(private val vault: KeyVault) {
         .apply { if (components) addQueryParameter("includeComponents", "true") }
         .build()
 
-    /** GET with 429 handling: waits Retry-After (at most 60 s), up to 3 tries. Returns the body. */
+    /**
+     * GET with retries. 429: waits Retry-After (at most 60 s). A dropped or slow connection
+     * (common on mobile data and right after the phone wakes) is retried after 2 s, then 6 s.
+     * Up to 3 tries. Returns the body.
+     */
     private suspend fun get(u: HttpUrl): String {
         repeat(3) { attempt ->
-            client.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
-                if (r.isSuccessful) return Http.readCapped(r)
-                val f = Http.failure(r)
-                if (r.code == 429 && attempt < 2) {
-                    delay(((f.retryAfterSec ?: 30L).coerceIn(1, 60)) * 1000)
-                } else throw f
+            val last = attempt == 2
+            try {
+                client.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
+                    if (r.isSuccessful) return Http.readCapped(r)
+                    val f = Http.failure(r)
+                    if (r.code == 429 && !last) {
+                        delay(((f.retryAfterSec ?: 30L).coerceIn(1, 60)) * 1000)
+                    } else throw f
+                }
+            } catch (e: java.io.IOException) {
+                if (last || !Errors.isTransient(e)) throw e
+                delay(if (attempt == 0) 2000 else 6000)
             }
         }
         throw HttpFailure(429, null, null)
@@ -150,13 +160,23 @@ class ArcTrackerClient(private val vault: KeyVault) {
 object Errors {
     /** Plain-English message. Never includes a request, URL with keys, headers or stack trace. */
     fun plain(e: Throwable): String = when (e) {
-        is java.net.UnknownHostException, is java.net.ConnectException, is java.net.SocketTimeoutException ->
-            "No internet connection, or the site didn't answer. Try again when you're online."
+        is java.net.UnknownHostException ->
+            "The phone couldn't look up the site. Check your internet connection. If you're online, a Private DNS or ad blocker setting may be blocking it."
+        is java.net.SocketTimeoutException, is java.io.InterruptedIOException ->
+            "The site took too long to answer. Try again in a few minutes."
+        is java.net.ConnectException, is java.net.NoRouteToHostException ->
+            "The phone couldn't connect to the site. Check your internet connection."
+        is javax.net.ssl.SSLException ->
+            "The secure connection to the site failed. If you're on public Wi-Fi, sign in to it first, or try mobile data."
         is WrongHostException -> "The app refused to send your keys to an unexpected site."
         is HttpFailure -> "The site had a problem (error ${e.code}). Try again later."
         is kotlinx.serialization.SerializationException, is IllegalArgumentException -> "The site sent data the app couldn't read."
         else -> if (e.message == "Response too large") "The site sent far more data than expected, so it was ignored." else "Something went wrong. Try again later."
     }
+
+    /** A network hiccup worth retrying: no HTTP answer, not a refusal by the app itself. */
+    fun isTransient(e: java.io.IOException): Boolean =
+        e !is HttpFailure && e !is WrongHostException && e.message != "Response too large" && e !is java.net.UnknownHostException
 
     fun metaForge(e: Throwable): String = when {
         e is HttpFailure && e.code == 429 -> "MetaForge limited requests for now. Try again in an hour, or add a MetaForge key in Settings to raise the limit."

@@ -9,7 +9,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
 
 ## Status
-v1.5.0 (code 6) on main. Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
+v1.5.1 (code 7) on main. Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
 Build: `./gradlew :core:test` ; `./gradlew :app:assembleRelease`.
 
 ## Code map
@@ -25,7 +25,7 @@ app/src/main/java/app/stashopt/
 - ui/StorageScreen.kt: stash size picker (StashSizeUi.kt) + Outpost furniture (manual, s.furn).
 - ui/MainViewModel.kt: state flows, change{} with undo, toggleGoal/toggleDone/setStationLevel/readHideoutLevels.
 - data/Repository.kt: persistence, game data choice (bundled vs refreshed), sync.
-- net/Clients.kt: MetaForge (items, public) ; ARC Tracker `/api/v2/user/stash` (paged 500), `/api/v2/user/hideout`, public `/api/hideout|projects`. Headers X-App-Key + Bearer user key (KeyVault, Tink).
+- net/Clients.kt: MetaForge (items, public; transient IOExceptions retried 2 s/6 s, 3 tries; Errors.plain names the cause: DNS, connect, timeout, TLS) ; ARC Tracker `/api/v2/user/stash` (paged 500), `/api/v2/user/hideout`, public `/api/hideout|projects`. Headers X-App-Key + Bearer user key (KeyVault, Tink).
 - ui/ItemArt.kt: icons assets/icons/<id>.webp, refreshed in files/icons. BenchIcons.kt: station icons.
 - widget/StashWidget.kt, work/Jobs.kt (background sync).
 assets: gamedata.json (MetaForge snapshot), arctracker.json (tools/at/build_arctracker.py from research.txt), community.json, icons/
@@ -45,6 +45,7 @@ MetaForge: items, prices, recipes, icons.
 - Done chip has no visible effect (only drops reserve). Merge tick+Done into one state.
 
 ## Design decisions
+- Auto game data refresh on launch is quiet: skipped when offline (NET_CAPABILITY_VALIDATED), a failure clears the banner (reason kept in Settings > Game data), and no auto retry for 6 h after a failure (Repository.RETRY_AFTER_FAIL_MS). Manual Update game data always shows errors.
 - Goal state = none | saving | done(synced or manual). Done collapses into "Done (n)" section.
 - Synced size is default; hand picker is fallback: level + expeditions + Ermal expansions.
 - Stash map: summary segmented bar, 10-col icon tiles w/ counts, sticky group headers, plan corner marks, bottom-sheet detail (no scroll jump), filters, list view.
@@ -56,8 +57,9 @@ MetaForge: items, prices, recipes, icons.
 - Icons on every item mention (20/32/44); blueprint = product icon + corner mark; fallback rarity tile + initials.
 
 ## Roadmap (in order)
-- [ ] 1.5.1 Plan-tab nav bug; tick+Done -> one state; stash size picker + Ermal expansions
-- [ ] 1.5.2 stash categories + sort options; theme picker (OLED Black and others)
+- [x] 1.5.1 game data error on every launch (quiet auto refresh, retries, clearer errors)
+- [ ] 1.5.2 Plan-tab nav bug; tick+Done -> one state; stash size picker + Ermal expansions
+- [ ] 1.5.3 stash categories + sort options; theme picker (OLED Black and others)
 - [ ] 1.6 sync quests/projects/blueprints/profile; derive Outpost rooms; auto-done goals w/ sync badge; icons everywhere
 - [ ] 1.7 new stash map; furniture catalogue (103 pieces, ARC Tracker get_outposts) + Own/Want-to-craft goals
 - [ ] 2.0 4-tab nav, visual language, Today screen, onboarding
@@ -65,4 +67,4 @@ Roadmap doc: https://claude.ai/artifact/1iQfmKaruWJxh3wwV9ca9Z . Mockups: docs/r
 
 ## Changelog
 GitHub Releases v1.3.0, v1.4.0, v1.5.0 come from the Release workflow once it is on main (legacy tag `1.3` kept).
-1.0 paste list -> plan | 1.1 | 1.2 icons | 1.3 workshop/Outpost/projects/Research | 1.4 game data sync | 1.5 stash size, accounts, swipe Plan, bench icons
+1.0 paste list -> plan | 1.1 | 1.2 icons | 1.3 workshop/Outpost/projects/Research | 1.4 game data sync | 1.5 stash size, accounts, swipe Plan, bench icons | 1.5.1 quiet auto refresh, network retries, clearer errors

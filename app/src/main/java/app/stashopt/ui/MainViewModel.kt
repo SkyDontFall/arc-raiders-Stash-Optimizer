@@ -82,7 +82,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refreshKeyInfo()
             // First open after an install or update, data older than a week, or data with parts missing:
             // fetch the latest game data once so the app starts from a complete base.
-            if (repo.needsAutoRefresh(BuildConfig.VERSION_CODE)) refreshData()
+            // Quiet: the app already has game data, so a failed automatic try doesn't interrupt.
+            if (repo.needsAutoRefresh(BuildConfig.VERSION_CODE) && online()) refreshData(quiet = true)
         }
     }
 
@@ -290,8 +291,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         setConn(ok, msg)
     }
 
-    /** Downloads the latest game data, showing progress and the outcome in the banner. */
-    fun refreshData() {
+    /** True when the phone has a working internet connection right now. */
+    private fun online(): Boolean = try {
+        val cm = getApplication<Application>().getSystemService(android.net.ConnectivityManager::class.java)
+        cm?.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+    } catch (_: Exception) { true }
+
+    /**
+     * Downloads the latest game data, showing progress and the outcome in the banner.
+     * [quiet] (the automatic try on launch): a failure clears the banner instead of showing an
+     * error; the reason is kept for the Game data card in Settings.
+     */
+    fun refreshData(quiet: Boolean = false) {
         if (updatingData.value) return
         val start = DataBanner("Getting the latest game data from MetaForge…", DataBanner.State.RUNNING)
         banner.value = start
@@ -310,7 +321,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 DataBanner("Couldn't get the latest game data. ${Errors.metaForge(e)} The app is using the game data it has.", DataBanner.State.FAILED)
             }
-            banner.value = result
+            banner.value = if (quiet && result.state == DataBanner.State.FAILED) null else result
             if (result.state == DataBanner.State.OK) {
                 rematchReview()
                 // Fill in the Workshop tab straight away when ARC Tracker is set up.
