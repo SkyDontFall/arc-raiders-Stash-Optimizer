@@ -12,6 +12,7 @@ import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
 import kotlinx.coroutines.flow.first
+import app.stashopt.core.Profiles
 
 enum class KeyKind(val pref: String, val prefix: String?, val label: String) {
     ARC_APP("arc_app", "arc_k1_", "App key"),
@@ -36,6 +37,15 @@ class KeyVault(private val ctx: Context) {
 
     private var aeadCache: Aead? = null
 
+    /**
+     * The open account. Each account has its own ARC Tracker API key; the app key and the
+     * MetaForge key are shared. Main keeps the storage name from before accounts existed.
+     */
+    @Volatile var active: String = Profiles.MAIN
+
+    private fun prefName(kind: KeyKind, profile: String): String =
+        if (kind == KeyKind.ARC_USER && profile != Profiles.MAIN && Profiles.validId(profile)) "${kind.pref}_$profile" else kind.pref
+
     @Synchronized
     private fun aead(): Aead {
         aeadCache?.let { return it }
@@ -49,11 +59,12 @@ class KeyVault(private val ctx: Context) {
         return handle.getPrimitive(RegistryConfiguration.get(), Aead::class.java).also { aeadCache = it }
     }
 
-    suspend fun get(kind: KeyKind): String? {
-        val enc = ctx.secureStore.data.first()[stringPreferencesKey(kind.pref)] ?: return null
+    suspend fun get(kind: KeyKind, profile: String = active): String? {
+        val name = prefName(kind, profile)
+        val enc = ctx.secureStore.data.first()[stringPreferencesKey(name)] ?: return null
         return try {
             val ct = Base64.decode(enc, Base64.NO_WRAP)
-            String(aead().decrypt(ct, kind.pref.toByteArray()), Charsets.UTF_8)
+            String(aead().decrypt(ct, name.toByteArray()), Charsets.UTF_8)
         } catch (e: Exception) {
             // Keystore key lost (new phone, lock-screen change, OS update) or data damaged.
             wipeAll()
@@ -62,24 +73,25 @@ class KeyVault(private val ctx: Context) {
         }
     }
 
-    suspend fun info(kind: KeyKind): KeyInfo {
-        val k = get(kind)
+    suspend fun info(kind: KeyKind, profile: String = active): KeyInfo {
+        val k = get(kind, profile)
         return if (k.isNullOrEmpty()) KeyInfo(false, "") else KeyInfo(true, k.takeLast(4))
     }
 
-    suspend fun set(kind: KeyKind, value: String) {
+    suspend fun set(kind: KeyKind, value: String, profile: String = active) {
+        val name = prefName(kind, profile)
         val ct = try {
-            aead().encrypt(value.toByteArray(Charsets.UTF_8), kind.pref.toByteArray())
+            aead().encrypt(value.toByteArray(Charsets.UTF_8), name.toByteArray())
         } catch (e: Exception) {
             wipeAll()
             aeadCache = null
-            aead().encrypt(value.toByteArray(Charsets.UTF_8), kind.pref.toByteArray())
+            aead().encrypt(value.toByteArray(Charsets.UTF_8), name.toByteArray())
         }
-        ctx.secureStore.edit { it[stringPreferencesKey(kind.pref)] = Base64.encodeToString(ct, Base64.NO_WRAP) }
+        ctx.secureStore.edit { it[stringPreferencesKey(name)] = Base64.encodeToString(ct, Base64.NO_WRAP) }
     }
 
-    suspend fun clear(kind: KeyKind) {
-        ctx.secureStore.edit { it.remove(stringPreferencesKey(kind.pref)) }
+    suspend fun clear(kind: KeyKind, profile: String = active) {
+        ctx.secureStore.edit { it.remove(stringPreferencesKey(prefName(kind, profile))) }
     }
 
     fun acknowledgeReset() { wasReset = false }

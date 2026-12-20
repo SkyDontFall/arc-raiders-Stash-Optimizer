@@ -109,6 +109,15 @@ data class AppState(
     val lastSync: Long = 0,
     val bgSync: Boolean = false,
     val bgUnmetered: Boolean = false,
+    /** Where [slots] came from: "arc" (an ARC Tracker sync), "you" (set by hand) or "" (never set). */
+    val slotsFrom: String = "",
+    /** When [slots] was last set. */
+    val slotsAt: Long = 0,
+    /** Stash expansion level (1 to 12) and Expeditions completed, as picked by hand. 0 level = not picked. */
+    val stashLevel: Int = 0,
+    val expeditions: Int = 0,
+    /** Slots in use as ARC Tracker counted them at the last sync. 0 = unknown, or the stash changed since. */
+    val arcUsed: Int = 0,
 )
 
 enum class Kind(val label: String) {

@@ -27,18 +27,8 @@ fun StorageScreen(vm: MainViewModel) {
     var pickCatalog by remember { mutableStateOf(false) }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Main stash", style = MaterialTheme.typography.titleLarge)
-        Text("Each stash upgrade adds 24 slots, from 64 up to 280. An ARC Tracker sync sets this when it knows.", style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-            var open by remember { mutableStateOf(false) }
-            Box {
-                OutlinedButton({ open = true }) { Text(((s.slots - 64) / 24).let { l -> if ((s.slots - 64) % 24 == 0 && l in 0..9) "Level ${l + 1}" else "Custom" }) }
-                DropdownMenu(open, { open = false }) {
-                    for (i in 0..9) DropdownMenuItem({ Text("Level ${i + 1}: ${64 + 24 * i} slots") }, { vm.setSlots(64 + 24 * i); open = false })
-                }
-            }
-            NumberField(s.slots, { vm.setSlots(it) }, "Slots", Modifier.width(120.dp), max = Limits.MAX_SLOTS)
-        }
+        Text("Stash size", style = MaterialTheme.typography.titleLarge)
+        StashSizeCard(vm, s)
 
         SectionTitle("Workshop levels")
         Text("Station levels are now on Goals → Workshop, with what each upgrade needs and what it crafts.", style = MaterialTheme.typography.bodySmall)

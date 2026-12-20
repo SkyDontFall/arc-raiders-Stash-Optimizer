@@ -110,4 +110,33 @@ class OptimizerTest {
         assertTrue(g[10].over)
         assertFalse(g[9].over)
     }
+
+    @Test fun arcCountShiftsNowAndAfter() {
+        val s = AppState(inv = mapOf("cheap-trinket" to 4, "rifle" to 1), slots = 10, arcUsed = 9, furn = listOf(shelf))
+        val p = opt.plan(s)
+        assertEquals(5, p.before)
+        assertEquals(4, p.offset)
+        assertEquals(9, p.usedNow)
+        assertEquals(p.afterMove + 4, p.usedAfter)
+    }
+
+    @Test fun stashMapGroupsAndMarks() {
+        val s = AppState(inv = mapOf("cheap-trinket" to 4, "rifle" to 1, "metal-parts" to 10), slots = 4, furn = listOf(shelf), arcUsed = 8)
+        val p = opt.plan(s)
+        val now = opt.map(s, p, after = false)
+        assertEquals(listOf(Kind.MAT, Kind.GEAR, Kind.TRIN, null), now.groups.map { it.kind })
+        assertEquals(4, now.groups.first { it.kind == Kind.TRIN }.slots.count { it.mark == SlotMark.MOVED })
+        assertEquals(2, now.groups.last().slots.size) // 8 counted by ARC Tracker, 6 by the app
+        assertEquals(8, now.used); assertEquals(4, now.over)
+        assertEquals(4, now.groups.flatMap { it.slots }.count { it.over })
+        val after = opt.map(s, p, after = true)
+        assertNull(after.groups.firstOrNull { it.kind == Kind.TRIN })
+        assertEquals(4, after.used); assertEquals(0, after.over)
+    }
+
+    @Test(timeout = 5000) fun stashMapIsCapped() {
+        val s = AppState(inv = mapOf("cheap-trinket" to 5000), slots = 10)
+        val m = opt.map(s, opt.plan(s), after = false)
+        assertEquals(210, m.groups.sumOf { it.slots.size })
+    }
 }

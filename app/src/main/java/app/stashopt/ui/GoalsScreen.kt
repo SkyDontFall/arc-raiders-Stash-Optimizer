@@ -73,6 +73,7 @@ private fun StationCard(vm: MainViewModel, d: GameData, s: AppState, st: Station
     Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                BenchIcon(st.id, 44.dp, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(st.n, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     val sub = when {
@@ -169,7 +170,12 @@ private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
         }
         val list = all.filter { it.k == kind }.groupBy { it.lv }.toSortedMap()
         for ((lv, gs) in list) {
-            item(key = "rl_$kind$lv") { SectionTitle("Research Station level $lv") }
+            item(key = "rl_$kind$lv") {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) {
+                    BenchIcon("research_station", 28.dp, Modifier.padding(end = 8.dp))
+                    Text("Research Station level $lv", style = MaterialTheme.typography.titleMedium)
+                }
+            }
             items(gs, key = { it.id }) { g -> GoalRow(vm, d, s, g, extra = "${fmt(g.rp.toLong())} points") }
         }
     }
