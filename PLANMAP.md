@@ -54,7 +54,7 @@ MetaForge: items, prices, recipes, icons.
 - [ ] 1.6 sync quests/projects/blueprints/profile; derive Outpost rooms; auto-done goals w/ sync badge; icons everywhere
 - [ ] 1.7 new stash map; furniture catalogue (103 pieces, ARC Tracker get_outposts) + Own/Want-to-craft goals
 - [ ] 2.0 4-tab nav, visual language, Today screen
-Full plan doc + mockups: linked from the project thread "Plan app UI and UX redesign".
+Plan doc: https://claude.ai/artifact/1iQfmKaruWJxh3wwV9ca9Z . Mockups: docs/redesign/mockups.html (also https://claude.ai/artifact/F3vskjZBZV1WpyFKEJZhNj). Both private to R.
 
 ## HISTORY
 1.0 paste list -> plan | 1.1 | 1.2 icons | 1.3 workshop/Outpost/projects/Research | 1.4 game data sync | 1.5 stash size, accounts, swipe Plan, bench icons
