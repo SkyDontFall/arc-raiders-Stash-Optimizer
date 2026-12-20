@@ -39,4 +39,16 @@ class SyncExtrasTest {
         assertEquals("Amplified Aphelion" to "Bigger Mag · Charged Burst", Rarity.splitPerks("Amplified Aphelion (Bigger Mag, Charged Burst)"))
         assertEquals("Looting Mk. 3 (Survivor)" to null, Rarity.splitPerks("Looting Mk. 3 (Survivor)"))
     }
+
+    @Test fun hiddenSellIsNotSuggested() {
+        val dd = GameData(listOf(GameItem("duck", "Rubber Duck", "Trinket", v = 100, s = 1)), emptyList(), emptyMap())
+        val s = AppState(inv = mapOf("duck" to 3), slots = 64)
+        assertEquals(1, Optimizer(dd).plan(s).sells.size)
+        assertEquals(0, Optimizer(dd).plan(s.copy(never = setOf("duck"))).sells.size)
+    }
+
+    @Test fun ownedCountsSurviveSanitizing() {
+        val s = StateSanitizer.clean(AppState(owned = setOf("f_sofa"), ownedQty = mapOf("f_sofa" to 3, "f_gone" to 2)), null)
+        assertEquals(mapOf("f_sofa" to 3), s.ownedQty)
+    }
 }

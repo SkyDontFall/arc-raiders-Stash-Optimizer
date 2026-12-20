@@ -67,7 +67,7 @@ fun GoalsScreen(vm: MainViewModel, openHelp: () -> Unit) {
     }
 }
 
-private fun levelText(l: Int?) = when (l) { null -> "Don't know"; 0 -> "Not built"; else -> "Level $l" }
+private fun levelText(l: Int?) = when (l) { null -> "Don't know"; 0 -> "Not built"; else -> "Level ${roman(l)}" }
 
 @Composable
 private fun WorkshopTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>) {
@@ -81,7 +81,7 @@ private fun WorkshopTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
             else if (hasArc) OutlinedButton({ vm.readHideoutLevels() }, Modifier.padding(top = 6.dp)) { Text("Read my levels from ARC Tracker") }
             if (d.stations.isNotEmpty()) note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 4.dp)) }
         }
-        items(d.stations, key = { "st_" + it.id }) { st -> StationCard(vm, d, s, st) }
+        items(d.stations.sortedBy { BENCH_ORDER.indexOf(it.id).let { i -> if (i < 0) 99 else i } }, key = { "st_" + it.id }) { st -> StationCard(vm, d, s, st) }
         if (d.workshopAt > 0) item {
             Text("Workshop costs: ${d.workshopSource}, ${java.text.DateFormat.getDateInstance().format(java.util.Date(d.workshopAt))}.", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
         }
@@ -116,7 +116,7 @@ private fun StationCard(vm: MainViewModel, d: GameData, s: AppState, st: Station
                         DropdownMenu(open, { open = false }) {
                             DropdownMenuItem({ Text("Don't know") }, { vm.setStationLevel(st.id, null); open = false })
                             DropdownMenuItem({ Text("Not built") }, { vm.setStationLevel(st.id, 0); open = false })
-                            for (i in 1..st.max) DropdownMenuItem({ Text("Level $i") }, { vm.setStationLevel(st.id, i); open = false })
+                            for (i in 1..st.max) DropdownMenuItem({ Text("Level ${roman(i)}") }, { vm.setStationLevel(st.id, i); open = false })
                         }
                     }
                 }

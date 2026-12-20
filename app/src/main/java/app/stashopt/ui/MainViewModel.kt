@@ -192,17 +192,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleGoal(id: String) = change { s -> GoalStates.set(s, id, if (id in s.goals) GoalState.NONE else GoalState.SAVING) }
     /** Sets a goal's one state. Marking it Done can be undone from the snackbar. */
     fun setGoalState(id: String, st: GoalState) = change(if (st == GoalState.DONE) "Marked done" else null, record = true) { s -> GoalStates.set(s, id, st) }
-    /** Outpost furniture: Own it. An owned storage piece with a known size is added to the storage plan. */
-    fun setOwned(id: String, own: Boolean) = change(if (own) "Marked as owned" else null) { s ->
+    /** Outpost furniture: Own it (one). */
+    fun setOwned(id: String, own: Boolean) = setOwnedQty(id, if (own) 1 else 0)
+
+    /**
+     * Outpost furniture: how many the user owns. Owned storage pieces with a known size go into the
+     * storage plan, one entry per piece.
+     */
+    fun setOwnedQty(id: String, n: Int) = change(if (n > 0) "Owned: $n" else null) { s ->
+        val q = n.coerceIn(0, 50)
         val g = data.value?.goalById?.get(id)
         val known = g?.item?.let { item -> FurnitureCatalog.pieces.firstOrNull { it.uid == item.replace('-', '_') } }
-        val furn = when {
-            own && known != null && s.furn.none { it.uid == known.uid + "_own" } -> s.furn + known.copy(uid = known.uid + "_own")
-            !own && known != null -> s.furn.filterNot { it.uid == known.uid + "_own" }
-            else -> s.furn
+        val furn = if (known == null) s.furn else {
+            val base = known.uid + "_own"
+            s.furn.filterNot { it.uid == base || it.uid.startsWith(base + "_") } + (0 until q).map { i -> known.copy(uid = if (i == 0) base else base + "_" + (i + 1)) }
         }
-        val base = if (own) GoalStates.set(s, id, GoalState.NONE) else s
-        base.copy(owned = if (own) s.owned + id else s.owned - id, furn = furn)
+        val st = if (q > 0) GoalStates.set(s, id, GoalState.NONE) else s
+        st.copy(owned = if (q > 0) s.owned + id else s.owned - id, ownedQty = if (q > 1) s.ownedQty + (id to q) else s.ownedQty - id, furn = furn)
     }
     /** First-run shortcut: the starter pieces from the Outpost Migration count as owned. */
     fun ownStarters() = change("Starter furniture marked as owned") { s ->

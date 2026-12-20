@@ -7,7 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,7 +56,7 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
         items(rooms, key = { it.id }) { g -> GoalRow(vm, d, s, g) }
         item {
             SectionTitle("Furniture")
-            Text("ARC Tracker can't read the furniture you own, so mark it here. Want to craft keeps a piece's materials like any goal.",
+            Text("ARC Tracker shows your furniture on its website but doesn't share it with apps yet, so count it here: tap Own it, then + for each extra piece. Want to craft keeps a piece's materials like any goal.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (s.owned.isEmpty() && furniture.any { it.how?.contains('S') == true }) AppCard(Modifier.padding(top = 8.dp)) {
                 Column(Modifier.padding(14.dp)) {
@@ -67,7 +68,7 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (f in FurnFilter.entries) {
-                    val n = when (f) { FurnFilter.OWN -> s.owned.size; FurnFilter.WANT -> furniture.count { it.id in s.goals }; else -> null }
+                    val n = when (f) { FurnFilter.OWN -> s.owned.sumOf { s.ownedQty[it] ?: 1 }; FurnFilter.WANT -> furniture.count { it.id in s.goals }; else -> null }
                     FilterChip(filter == f, { filter = f }, { Text(if (n != null && n > 0) "${f.label} ($n)" else f.label) })
                 }
             }
@@ -81,6 +82,18 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
             items(list.sortedBy { it.n }, key = { it.id }) { g -> FurnitureRow(vm, d, s, g) }
         }
         item { StorageSection(vm, d, s); Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** "Own ×3" with − and +: how many of a piece you own. Down to 0 means not owned. */
+@Composable
+private fun OwnedStepper(n: Int, set: (Int) -> Unit) {
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton({ set(n - 1) }, Modifier.size(36.dp)) { Icon(Icons.Filled.Remove, "One less", Modifier.size(18.dp)) }
+            Text("Own ×$n", style = MaterialTheme.typography.labelLarge)
+            IconButton({ set(n + 1) }, Modifier.size(36.dp), enabled = n < 50) { Icon(Icons.Filled.Add, "One more", Modifier.size(18.dp)) }
+        }
     }
 }
 
@@ -101,8 +114,9 @@ private fun FurnitureRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal) {
             }
             if (designNeeded && !own && rs < g.lv) Icon(Icons.Filled.Lock, "Design needs Research Station level ${g.lv}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
-        Row(Modifier.padding(start = 56.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(own, { vm.setOwned(g.id, !own) }, { Text("Own it") })
+        Row(Modifier.padding(start = 56.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!own) FilterChip(false, { vm.setOwned(g.id, true) }, { Text("Own it") })
+            else OwnedStepper(s.ownedQty[g.id] ?: 1) { n -> vm.setOwnedQty(g.id, n) }
             FilterChip(want, { vm.setGoalState(g.id, if (want) GoalState.NONE else GoalState.SAVING) }, { Text("Want to craft") }, enabled = !own)
         }
         if (open || want) {
