@@ -21,6 +21,9 @@ class Matcher(items: Collection<GameItem>) {
         words = items.map { it.id to wordSet(it.n) }
     }
 
+    /** The display name of a MetaForge id, or null. */
+    fun nameOf(id: String?): String? = id?.let { ids[it]?.n }
+
     /** Returns the MetaForge id, or null if nothing matches well enough. */
     fun match(id: String?, name: String?, manual: Map<String, String> = emptyMap()): String? {
         val idKey = id?.trim()?.lowercase()

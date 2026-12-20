@@ -44,7 +44,7 @@ fun ProfileTitle(vm: MainViewModel, title: String) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ProfileSheet(vm: MainViewModel, onDismiss: () -> Unit) {
+internal fun ProfileSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val list by vm.profileSummaries.collectAsStateWithLifecycle()
     val profiles by vm.profiles.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }

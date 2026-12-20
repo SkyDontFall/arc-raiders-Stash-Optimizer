@@ -267,9 +267,9 @@ class Optimizer(private val data: GameData) {
     fun map(s: AppState, p: Plan, after: Boolean): StashMap {
         val cap = s.slots
         val limit = cap + 200
-        val byKind = LinkedHashMap<Kind?, MutableList<MapSlot>>()
-        for (k in Kind.entries) byKind[k] = ArrayList()
-        val ids = (s.inv.keys + p.after.keys).sortedWith(compareBy<String>({ data.byId[it]?.n ?: it }, { it }))
+        val byKind = LinkedHashMap<StashCategory?, MutableList<MapSlot>>()
+        for (k in StashCategory.entries) byKind[k] = ArrayList()
+        val ids = (s.inv.keys + p.after.keys).sortedWith(compareBy<String>({ StashCategory.tier(data.byId[it]) }, { StashView.rarityRank(data.byId[it]) }, { data.byId[it]?.n ?: it }, { it }))
         var n = 0
         var freed = 0
         var moved = 0
@@ -277,7 +277,7 @@ class Optimizer(private val data: GameData) {
         for (id in ids) {
             val b = slots(id, s.inv[id] ?: 0)
             val a = slots(id, p.after[id] ?: 0)
-            val list = byKind.getValue(Types.kind(data.byId[id]))
+            val list = byKind.getValue(StashCategory.of(data.byId[id]))
             fun add(c: Int, mark: SlotMark) { val m = minOf(c, limit - n).coerceAtLeast(0); repeat(m) { list.add(MapSlot(id, mark)) }; n += m }
             if (after) {
                 add(minOf(a, b), SlotMark.NONE)
@@ -317,9 +317,9 @@ enum class SlotMark { NONE, NEW, FREED, MOVED }
 /** One stash slot on the map. [id] is null for slots ARC Tracker counts that the app couldn't match. */
 data class MapSlot(val id: String?, val mark: SlotMark, val over: Boolean = false)
 
-/** A run of slots of one kind. [kind] null is "Not matched". */
-data class MapGroup(val kind: Kind?, val slots: List<MapSlot>) {
-    val label get() = kind?.label ?: "Not matched by the app"
+/** A run of slots of one stash category. [category] null is "Not matched". */
+data class MapGroup(val category: StashCategory?, val slots: List<MapSlot>) {
+    val label get() = category?.label ?: "Not matched by the app"
 }
 
 data class StashMap(val capacity: Int, val used: Int, val groups: List<MapGroup>, val freed: Int = 0, val moved: Int = 0, val made: Int = 0) {

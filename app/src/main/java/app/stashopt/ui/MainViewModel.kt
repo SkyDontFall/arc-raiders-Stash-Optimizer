@@ -130,6 +130,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             s.copy(inv = inv.filterValues { it > 0 })
         }
     }
+    /** One craft step done (swiped on Today). */
+    fun craftedOne(id: String) { val c = computed.value?.plan?.crafts?.firstOrNull { it.id == id } ?: return
+        change("Marked as crafted") { s ->
+            val inv = HashMap(s.inv)
+            for ((i, q) in c.uses) inv[i] = ((inv[i] ?: 0) - q).coerceAtLeast(0)
+            inv[c.id] = Limits.qty((inv[c.id] ?: 0).toLong() + c.makes)
+            s.copy(inv = inv.filterValues { it > 0 })
+        }
+    }
     fun didMove() { val p = computed.value?.plan ?: return
         change("Moved to your outpost") { s ->
             val inv = HashMap(s.inv); val out = HashMap(s.out)
@@ -150,13 +159,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun keepAll(id: String) = change("Always keeping these") { s -> s.copy(keep = s.keep + (id to (s.inv[id] ?: 0))) }
 
     // ---- Goals ----
-    fun toggleGoal(id: String) = change { s -> s.copy(goals = if (id in s.goals) s.goals - id else s.goals + id) }
-    fun toggleDone(id: String) = change { s -> s.copy(done = if (id in s.done) s.done - id else s.done + id) }
+    fun toggleGoal(id: String) = change { s -> GoalStates.set(s, id, if (id in s.goals) GoalState.NONE else GoalState.SAVING) }
+    /** Sets a goal's one state. Marking it Done can be undone from the snackbar. */
+    fun setGoalState(id: String, st: GoalState) = change(if (st == GoalState.DONE) "Marked done" else null, record = true) { s -> GoalStates.set(s, id, st) }
+    /** Outpost furniture: Own it. An owned storage piece with a known size is added to the storage plan. */
+    fun setOwned(id: String, own: Boolean) = change(if (own) "Marked as owned" else null) { s ->
+        val g = data.value?.goalById?.get(id)
+        val known = g?.item?.let { item -> FurnitureCatalog.pieces.firstOrNull { it.uid == item.replace('-', '_') } }
+        val furn = when {
+            own && known != null && s.furn.none { it.uid == known.uid + "_own" } -> s.furn + known.copy(uid = known.uid + "_own")
+            !own && known != null -> s.furn.filterNot { it.uid == known.uid + "_own" }
+            else -> s.furn
+        }
+        val base = if (own) GoalStates.set(s, id, GoalState.NONE) else s
+        base.copy(owned = if (own) s.owned + id else s.owned - id, furn = furn)
+    }
+    /** First-run shortcut: the starter pieces from the Outpost Migration count as owned. */
+    fun ownStarters() = change("Starter furniture marked as owned") { s ->
+        val starters = data.value?.goals?.filter { it.g == Groups.FURNITURE && it.how?.contains('S') == true }?.map { it.id } ?: emptyList()
+        s.copy(owned = s.owned + starters)
+    }
 
     // ---- Storage ----
     /** A stash size set by hand, from the level and expeditions picker or the number box (level null). */
-    fun setStashSize(slots: Int, level: Int?, expeditions: Int?) =
-        change("Stash size set to ${Limits.slots(slots)} slots") { s -> StashSize.setByHand(s, slots, level, expeditions, System.currentTimeMillis()) }
+    fun setStashSize(slots: Int, level: Int?, expeditions: Int?, ermal: Int = 0) =
+        change("Stash size set to ${Limits.slots(slots)} slots") { s -> StashSize.setByHand(s, slots, level, expeditions, System.currentTimeMillis(), ermal) }
     fun setBench(b: String, level: Int?) = change { s -> s.copy(bench = if (level == null) s.bench - b else s.bench + (b to level)) }
 
     /** Sets a station's level and marks its upgrades up to that level as done (and later ones as not done). */
@@ -194,6 +221,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             review.value = Review("ARC Tracker", r.rows, r.capacity, r.used)
             setConn(true, "Connected: ${r.rows.size} item types found in your stash.")
             hideoutNote.value = repo.syncHideout()
+            syncProgressNow()
         } catch (e: Exception) {
             val m = Errors.arcTracker(e); say(m)
             if (e is app.stashopt.net.HttpFailure && e.code in listOf(401, 403, 404)) setConn(e.code == 404, m)
@@ -446,11 +474,40 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun updateWidget() { try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {} }
     fun ackKeysReset() { vault.acknowledgeReset(); keysWereReset.value = false }
 
+    /** Missing scopes from the last progress sync (quests, projects, blueprints, profile). */
+    val progressNote = MutableStateFlow<String?>(null)
+    private var lastProgressRaw: Map<String, String> = emptyMap()
+
+    private suspend fun syncProgressNow() {
+        val r = repo.syncProgress()
+        lastProgressRaw = r.raw
+        progressNote.value = if (r.missingScopes.isEmpty()) null
+            else "To fill in ${r.missingScopes.joinToString(", ") { it.lowercase() }} automatically, make a new ARC Tracker API key with those ticked too."
+    }
+
+    /** Pull to refresh: stash straight in (no review), then workshop and progress. */
+    fun refreshAll() = viewModelScope.launch {
+        if (keys.value[KeyKind.ARC_APP]?.set != true || keys.value[KeyKind.ARC_USER]?.set != true) { say("Connect ARC Tracker first, in Settings."); return@launch }
+        busy.value = "Syncing with ARC Tracker…"
+        try {
+            val r = repo.fetchStash()
+            lastStashRaw = r.raw
+            repo.applyRows(r.rows, true, r.capacity, fromSync = true, used = r.used)
+            hideoutNote.value = repo.syncHideout()
+            syncProgressNow()
+            say("Synced with ARC Tracker")
+            updateWidget()
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { say(Errors.arcTracker(e)) }
+        busy.value = null
+    }
+
     // ---- Debug (only reachable in debug builds) ----
     fun loadDebug() = viewModelScope.launch {
         val out = LinkedHashMap<String, String>()
         for (p in listOf("items", "quests")) out["MetaForge $p (first record)"] = try { withContext(Dispatchers.IO) { repo.metaForge.rawSample(p) }.take(6000) } catch (e: Exception) { Errors.plain(e) }
-        out["ARC Tracker stash (first page, from the last sync)"] = lastStashRaw.ifEmpty { "Sync once on the Load screen to see it." }.take(6000)
+        out["ARC Tracker stash (first page, from the last sync)"] = lastStashRaw.ifEmpty { "Sync once to see it." }.take(6000)
+        for ((k, v) in lastProgressRaw) out["ARC Tracker $k (from the last sync)"] = v
         debugRaw.value = out
     }
 }

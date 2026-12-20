@@ -1,95 +1,128 @@
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+
 package app.stashopt.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.CircleShape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stashopt.core.*
 
+/** Stash: list and map of the same stash, with sync, paste, add and sort in the toolbar row. */
 @Composable
-fun StashScreen(vm: MainViewModel) {
+fun StashScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: (String) -> Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val s by vm.state.collectAsStateWithLifecycle()
     val c by vm.computed.collectAsStateWithLifecycle()
+    val busy by vm.busy.collectAsStateWithLifecycle()
     val d = data ?: return
-    val opt = remember(d) { Optimizer(d) }
-    var add by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("") }
-    var sort by remember { mutableStateOf("slots") }
-    var sheet by remember { mutableStateOf<String?>(null) }
-    var confirmClear by remember { mutableStateOf(false) }
-    val res = c?.plan?.reserve ?: emptyMap()
+    var mapView by rememberSaveable { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var sorting by remember { mutableStateOf(false) }
 
-    val ids = remember(s.inv, filter, sort, d) {
-        val f = Matcher.norm(filter)
-        val order = Kind.entries
-        s.inv.keys.filter { f.isEmpty() || Matcher.norm(d.byId[it]?.n ?: it).contains(f) }.sortedWith(
-            when (sort) {
-                "name" -> compareBy { d.byId[it]?.n ?: it }
-                "kind" -> compareBy<String>({ order.indexOf(Types.kind(d.byId[it])) }, { d.byId[it]?.n ?: it })
-                else -> compareByDescending<String> { opt.slots(it, s.inv[it] ?: 0) }.thenBy { d.byId[it]?.n ?: it }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
+                SegmentedButton(!mapView, { mapView = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("List") }
+                SegmentedButton(mapView, { mapView = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Map") }
             }
-        )
-    }
-
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
-        item {
-            Text("Change any number with + and −. \"Keep at least\" stops the plan from crafting, moving or selling below that amount.", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(add, { add = it.take(80) }, label = { Text("Add an item: type its name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-            for (it in search(d, add, 8)) ListItem(
-                leadingContent = { ItemIcon(it, it.id, 40.dp) },
-                headlineContent = { Text(it.n) }, supportingContent = { Text(itemFacts(it)) },
-                modifier = Modifier.clickable { vm.addItem(it.id); add = "" },
-            )
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                OutlinedTextField(filter, { filter = it.take(80) }, label = { Text("Filter my items") }, singleLine = true, modifier = Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((k, l) in listOf("slots" to "Most slots", "name" to "A to Z", "kind" to "By kind"))
-                    FilterChip(sort == k, { sort = k }, { Text(l) })
-            }
+            if (!mapView) IconButton({ sorting = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort") }
+            IconButton({ adding = true }) { Icon(Icons.Filled.Add, "Add an item") }
+            IconButton({ go("load") }) { Icon(Icons.Filled.ContentPaste, "Paste a list or review a sync") }
         }
-        if (ids.isEmpty()) item { Text(if (s.inv.isEmpty()) "No items yet. Add them above, or load your stash." else "Nothing matches.", Modifier.padding(vertical = 16.dp)) }
-        items(ids, key = { it }) { id ->
-            val it = d.byId[id]
-            val q = s.inv[id] ?: 0
-            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                Column(Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.clickable { sheet = id }) { ItemIcon(it, id, 48.dp) }
-                        Column(Modifier.weight(1f).padding(start = 10.dp).clickable { sheet = id }) {
-                            Text(it?.n ?: id, fontWeight = FontWeight.SemiBold)
-                            val sl = opt.slots(id, q)
-                            Text("$sl slot${if (sl == 1) "" else "s"} · stacks to ${it?.s ?: 1}" + (res[id]?.let { r -> " · keeping ${fmt(r)}" } ?: ""), style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilledTonalIconButton({ vm.delta(id, -1) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Remove, "One less") }
-                        NumberField(q, { n -> vm.setQty(id, n) }, "How many", Modifier.weight(1f))
-                        FilledTonalIconButton({ vm.delta(id, 1) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Add, "One more") }
-                        NumberField(s.keep[id] ?: 0, { n -> vm.setKeep(id, n) }, "Keep", Modifier.weight(1f), blankZero = true)
+        PullToRefreshBox(isRefreshing = busy != null, onRefresh = { vm.refreshAll() }, modifier = Modifier.weight(1f)) {
+            when {
+                s.inv.isEmpty() -> Column(Modifier.padding(16.dp)) {
+                    TipBanner("stash", Modifier.padding(bottom = 12.dp)) { openHelp("stash") }
+                    EmptyCard("No items yet", "Pull down to sync from ARC Tracker, or add items yourself.") {
+                        Button({ go("load") }, Modifier.fillMaxWidth()) { Text("Load my stash") }
                     }
                 }
+                mapView -> { val comp = c; if (comp == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    else StashMapPage(vm, d, s, comp, openHelp = { openHelp("map") }) }
+                else -> StashList(vm, d, s, c, openHelp = { openHelp("stash") })
+            }
+        }
+    }
+    if (sorting) SortSheet { sorting = false }
+    if (adding) AddItemSheet(vm, d) { adding = false }
+}
+
+@Composable
+private fun StashList(vm: MainViewModel, d: GameData, s: AppState, c: Computed?, openHelp: () -> Unit) {
+    val prefs = UiPrefs.get(LocalContext.current)
+    val sort by prefs.sort.collectAsState()
+    val opt = remember(d) { Optimizer(d) }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var only by remember { mutableStateOf(emptySet<StashCategory>()) }
+    val folded = remember { mutableStateMapOf<StashCategory, Boolean>() }
+    var edit by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val res = c?.plan?.reserve ?: emptyMap()
+    val planned = remember(c) { c?.plan?.let(StashView::planned) ?: emptySet() }
+    val sections = remember(s.inv, filter, sort, only, planned, d) { StashView.arrange(d, s.inv, sort, opt::slots, filter, only, planned) }
+    val present = remember(s.inv, d) { StashView.bySlots(d, s.inv, opt::slots).map { it.first } }
+    val total = remember(s.inv, d) { opt.used(s.inv) }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                TipBanner("stash", Modifier.padding(vertical = 8.dp), openHelp)
+                OutlinedTextField(filter, { filter = it.take(80) }, placeholder = { Text("Search my items") }, singleLine = true,
+                    leadingIcon = { Icon(Icons.Filled.Search, null) }, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth())
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(only.isEmpty(), { only = emptySet() }, { Text("All") })
+                for (cat in present) FilterChip(cat in only, { only = if (cat in only) only - cat else only + cat }, { Text(cat.label) },
+                    leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(CategoryColors.getValue(cat))) })
+            }
+            Text("${sort.label} · ${fmt(total)} slots", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
+        }
+        if (sections.isEmpty()) item { Text("Nothing matches.", Modifier.padding(20.dp)) }
+        for (sec in sections) {
+            val cat = sec.category
+            val isFolded = cat != null && folded[cat] == true
+            if (cat != null) stickyHeader(key = "h_" + cat.name) {
+                Row(
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable { folded[cat] = !isFolded }.padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(CategoryColors.getValue(cat)))
+                    Text(cat.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                    val share = if (sort == StashSort.BIGGEST && total > 0) " · ${sec.slots * 100 / total}%" else ""
+                    Text("${sec.ids.size} items · ${fmt(sec.slots)} slots$share", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(if (isFolded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess, if (isFolded) "Show" else "Hide", Modifier.padding(start = 4.dp).size(20.dp))
+                }
+            }
+            if (!isFolded) items(sec.ids, key = { it }) { id ->
+                StashRow(d, id, s.inv[id] ?: 0, opt.slots(id, s.inv[id] ?: 0), res[id], s.keep[id], showCategory = cat == null) { edit = id }
             }
         }
         item {
-            if (s.inv.isNotEmpty()) OutlinedButton({ confirmClear = true }, Modifier.padding(top = 16.dp)) { Text("Empty my stash list") }
+            TextButton({ confirmClear = true }, Modifier.padding(16.dp)) { Text("Empty my stash list", color = MaterialTheme.colorScheme.error) }
         }
     }
-    sheet?.let { ItemSheet(d, it) { sheet = null } }
+    edit?.let { ItemEditSheet(vm, d, s, it, opt) { edit = null } }
     if (confirmClear) AlertDialog(
         onDismissRequest = { confirmClear = false },
         title = { Text("Empty your stash list?") },
@@ -97,4 +130,105 @@ fun StashScreen(vm: MainViewModel) {
         confirmButton = { TextButton({ vm.clearStash(); confirmClear = false }) { Text("Empty it") } },
         dismissButton = { TextButton({ confirmClear = false }) { Text("Cancel") } },
     )
+}
+
+/** One item: icon, name, slots and what the plan keeps, quantity on the right. Tap to edit. */
+@Composable
+private fun StashRow(d: GameData, id: String, q: Int, slots: Int, reserve: Int?, keep: Int?, showCategory: Boolean, onTap: () -> Unit) {
+    val it = d.byId[id]
+    Row(Modifier.fillMaxWidth().clickable(onClick = onTap).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ItemIcon(it, id, 44.dp)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(it?.n ?: id, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+            Text(listOfNotNull(
+                if (showCategory) StashCategory.of(it).label else null,
+                "$slots slot${if (slots == 1) "" else "s"}",
+                reserve?.let { r -> "keeping ${fmt(r)}" } ?: keep?.let { k -> "keep ≥ ${fmt(k)}" },
+            ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("×" + fmt(q), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+/** Change how many you have and how many to keep, see the item's details, or remove it. */
+@Composable
+private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: String, opt: Optimizer, onDismiss: () -> Unit) {
+    val it = d.byId[id]
+    val q = s.inv[id] ?: 0
+    var details by remember { mutableStateOf(false) }
+    if (details) { ItemSheet(d, id) { details = false; onDismiss() }; return }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ItemIcon(it, id, 64.dp)
+                Column(Modifier.padding(start = 14.dp).weight(1f)) {
+                    Text(it?.n ?: id, style = MaterialTheme.typography.titleLarge)
+                    Text("${StashCategory.of(it).label} · ${opt.slots(id, q)} slots · stacks to ${it?.s ?: 1}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilledTonalIconButton({ vm.delta(id, -1) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Remove, "One less") }
+                NumberField(q, { n -> vm.setQty(id, n) }, "How many", Modifier.weight(1f))
+                FilledTonalIconButton({ vm.delta(id, 1) }, Modifier.size(48.dp)) { Icon(Icons.Filled.Add, "One more") }
+            }
+            NumberField(s.keep[id] ?: 0, { n -> vm.setKeep(id, n) }, "Keep at least", Modifier.fillMaxWidth().padding(top = 8.dp), blankZero = true)
+            Text("The plan never crafts, moves or sells below this amount.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ details = true }) { Text("Recipe and recycling") }
+                TextButton({ vm.removeItem(id); onDismiss() }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SortSheet(onDismiss: () -> Unit) {
+    val prefs = UiPrefs.get(LocalContext.current)
+    val sort by prefs.sort.collectAsState()
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(bottom = 24.dp)) {
+            Text("Sort by", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            for (o in StashSort.entries) ListItem(
+                headlineContent = { Text(o.label) },
+                supportingContent = { Text(sortNote(o)) },
+                trailingContent = { if (o == sort) Icon(Icons.Filled.Check, "Chosen", tint = MaterialTheme.colorScheme.primary) },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.clickable { prefs.setSort(o); onDismiss() },
+            )
+        }
+    }
+}
+
+private fun sortNote(o: StashSort) = when (o) {
+    StashSort.GAME -> "Grouped like the game's stash: weapons first, trinkets last"
+    StashSort.BIGGEST -> "Grouped, the categories using the most slots first"
+    StashSort.SLOTS -> "The items taking the most slots first"
+    StashSort.RARITY -> "Legendary down to Common"
+    StashSort.VALUE -> "Quantity × sell value, highest first"
+    StashSort.PLAN -> "Items the plan crafts, moves or sells first"
+    StashSort.NAME -> "Alphabetical"
+    StashSort.QTY -> "The biggest piles first"
+}
+
+@Composable
+private fun AddItemSheet(vm: MainViewModel, d: GameData, onDismiss: () -> Unit) {
+    var q by remember { mutableStateOf("") }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp).heightIn(min = 320.dp)) {
+            Text("Add an item", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(q, { q = it.take(80) }, placeholder = { Text("Type its name") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                items(search(d, q, 30), key = { it.id }) { it ->
+                    ListItem(
+                        leadingContent = { ItemIcon(it, it.id, 40.dp) },
+                        headlineContent = { Text(it.n) }, supportingContent = { Text(itemFacts(it)) },
+                        modifier = Modifier.clickable { vm.addItem(it.id); q = "" },
+                    )
+                }
+            }
+        }
+    }
 }

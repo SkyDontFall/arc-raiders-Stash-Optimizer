@@ -2,7 +2,11 @@ package app.stashopt.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -44,7 +48,9 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
                 TextButton(vm::ackKeysReset) { Text("OK") }
             }
         }
-        Text("ARC Tracker", style = MaterialTheme.typography.titleLarge)
+        AppearanceSection()
+        HelpSection(openKeys = openHelp)
+        SectionTitle("ARC Tracker")
         val profiles by vm.profiles.collectAsStateWithLifecycle()
         if (profiles.many) Text("Showing the keys for ${profiles.activeProfile.name}. The app key is shared; each account has its own API key.", style = MaterialTheme.typography.bodySmall)
         ArcStatusCard(vm, onFix = fix)
@@ -167,4 +173,63 @@ private fun UsedCountGap(vm: MainViewModel) {
                 else "Usually a stack size changed in a patch. The Plan uses ARC Tracker's number. Updating game data often closes the gap.", style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** Settings → Appearance: the theme, applied at once, with Follow system pairing a light and a dark theme. */
+@Composable
+private fun AppearanceSection() {
+    val prefs = UiPrefs.get(androidx.compose.ui.platform.LocalContext.current)
+    val a by prefs.appearance.collectAsState()
+    SectionTitle("Appearance")
+    AppCard {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text("Follow system")
+                    Text("Light theme by day, dark theme at night", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(a.followSystem, { prefs.setAppearance(a.copy(followSystem = it)) })
+            }
+            HorizontalDivider(color = LocalLook.current.hairline)
+            if (!a.followSystem) for (t in AppTheme.entries) ThemeRow(t, t == a.theme) { prefs.setAppearance(a.copy(theme = t)) }
+            else {
+                Text("Light", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                for (t in AppTheme.lightOnes) ThemeRow(t, t == a.lightTheme) { prefs.setAppearance(a.copy(lightTheme = t)) }
+                Text("Dark", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
+                for (t in AppTheme.darkOnes) ThemeRow(t, t == a.darkTheme) { prefs.setAppearance(a.copy(darkTheme = t)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeRow(t: AppTheme, chosen: Boolean, pick: () -> Unit) {
+    val sc = schemeFor(t)
+    Row(Modifier.fillMaxWidth().clickable(onClick = pick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(sc.background)
+            .border(1.dp, LocalLook.current.hairline, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(sc.primary))
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(t.label)
+            Text(t.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        RadioButton(chosen, pick)
+    }
+}
+
+/** Settings → Help: replay the intro, show the tips again, find your keys. */
+@Composable
+private fun HelpSection(openKeys: () -> Unit) {
+    val prefs = UiPrefs.get(androidx.compose.ui.platform.LocalContext.current)
+    SectionTitle("Help")
+    AppCard {
+        Column {
+            ListItem(headlineContent = { Text("Replay the intro") }, modifier = Modifier.clickable { prefs.replayIntro() })
+            ListItem(headlineContent = { Text("Show the screen tips again") }, modifier = Modifier.clickable { prefs.resetTips() })
+            ListItem(headlineContent = { Text("Where do I find my ARC Tracker keys?") }, modifier = Modifier.clickable(onClick = openKeys))
+        }
+    }
+    Text("Every screen has an (i) button at the top with what each part does.", style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 }

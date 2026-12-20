@@ -11,6 +11,9 @@ object StashSize {
     const val MAX_LEVEL = 12
     const val PER_EXPEDITION = 12
     const val MAX_EXPEDITIONS = 50
+    /** Ermal's Stash Expansion: +12 each. No source gives a cap, so the picker allows up to 10. */
+    const val PER_ERMAL = 12
+    const val MAX_ERMAL = 10
     const val FROM_ARC = "arc"
     const val FROM_YOU = "you"
     /** The Plan screen asks about the size when the stash is more than this much over. */
@@ -20,13 +23,16 @@ object StashSize {
 
     fun levelSlots(level: Int): Int = BASE + PER_LEVEL * (level.coerceIn(1, MAX_LEVEL) - 1)
     fun expeditionSlots(n: Int): Int = PER_EXPEDITION * n.coerceIn(0, MAX_EXPEDITIONS)
-    fun total(level: Int, expeditions: Int): Int = levelSlots(level) + expeditionSlots(expeditions)
+    fun ermalSlots(n: Int): Int = PER_ERMAL * n.coerceIn(0, MAX_ERMAL)
+    fun total(level: Int, expeditions: Int, ermal: Int = 0): Int = levelSlots(level) + expeditionSlots(expeditions) + ermalSlots(ermal)
 
-    /** "Level 10 (280) + 9 expeditions (108) = 388 slots" */
-    fun describe(level: Int, expeditions: Int): String {
+    /** "Level 12 (328) + 3 expeditions (36) + 2 from Ermal (24) = 388 slots" */
+    fun describe(level: Int, expeditions: Int, ermal: Int = 0): String {
         val ex = expeditions.coerceIn(0, MAX_EXPEDITIONS)
+        val er = ermal.coerceIn(0, MAX_ERMAL)
         val exText = if (ex == 0) "no expeditions" else "$ex expedition${if (ex == 1) "" else "s"} (${expeditionSlots(ex)})"
-        return "Level ${level.coerceIn(1, MAX_LEVEL)} (${levelSlots(level)}) + $exText = ${total(level, ex)} slots"
+        val erText = if (er == 0) "" else " + $er from Ermal (${ermalSlots(er)})"
+        return "Level ${level.coerceIn(1, MAX_LEVEL)} (${levelSlots(level)}) + $exText$erText = ${total(level, ex, er)} slots"
     }
 
     /**
@@ -44,18 +50,19 @@ object StashSize {
 
     /** The level and expeditions to show in the picker: what was picked, else a guess, else level 1. */
     fun pickerStart(s: AppState): Pair<Int, Int> =
-        if (s.stashLevel in 1..MAX_LEVEL && total(s.stashLevel, s.expeditions) == s.slots) s.stashLevel to s.expeditions
-        else guess(s.slots) ?: (1 to 0)
+        if (s.stashLevel in 1..MAX_LEVEL && total(s.stashLevel, s.expeditions, s.ermal) == s.slots) s.stashLevel to s.expeditions
+        else guess(s.slots - ermalSlots(s.ermal)) ?: guess(s.slots) ?: (1 to 0)
 
     /** A size set by hand. It stays until the next sync that reports a size. */
-    fun setByHand(s: AppState, slots: Int, level: Int?, expeditions: Int?, now: Long): AppState = s.copy(
+    fun setByHand(s: AppState, slots: Int, level: Int?, expeditions: Int?, now: Long, ermal: Int = 0): AppState = s.copy(
         slots = Limits.slots(slots), slotsFrom = FROM_YOU, slotsAt = now,
         stashLevel = level ?: 0, expeditions = if (level == null) 0 else (expeditions ?: 0),
+        ermal = if (level == null) 0 else ermal.coerceIn(0, MAX_ERMAL),
     )
 
     /** After a sync: a reported size always replaces the old one; no size leaves it alone. */
     fun afterSync(s: AppState, capacity: Int?, used: Int?, now: Long): AppState {
-        val sized = if (capacity == null) s else s.copy(slots = Limits.slots(capacity), slotsFrom = FROM_ARC, slotsAt = now, stashLevel = 0, expeditions = 0)
+        val sized = if (capacity == null) s else s.copy(slots = Limits.slots(capacity), slotsFrom = FROM_ARC, slotsAt = now, stashLevel = 0, expeditions = 0, ermal = 0)
         return sized.copy(arcUsed = used?.coerceAtLeast(0) ?: 0)
     }
 

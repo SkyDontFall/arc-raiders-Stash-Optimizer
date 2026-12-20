@@ -1,0 +1,117 @@
+package app.stashopt.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.stashopt.core.*
+
+private enum class FurnFilter(val label: String) { ALL("All"), OWN("Own it"), WANT("Want to craft"), STORAGE("Storage") }
+private val STORAGE_KINDS = setOf("stash", "cabinet", "shelves", "wardrobe", "weapon-display")
+private val KIND_LABEL = mapOf("stash" to "Stashes", "cabinet" to "Cabinets", "shelves" to "Shelves", "wardrobe" to "Wardrobes", "weapon-display" to "Weapon racks",
+    "sofa" to "Sofas", "chair" to "Chairs", "stool" to "Stools", "table" to "Tables", "bed" to "Beds", "lamp" to "Lamps", "plant" to "Plants", "instrument" to "Instruments", "junk" to "Debris")
+
+/** Outpost: stash size, rooms, the furniture catalogue with Own it / Want to craft, and storage. */
+@Composable
+fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val s by vm.state.collectAsStateWithLifecycle()
+    val d = data ?: return
+    var filter by rememberSaveable { mutableStateOf(FurnFilter.ALL) }
+    val furniture = remember(d) { d.goals.filter { it.g == Groups.FURNITURE } }
+    val rooms = remember(d) { d.goals.filter { it.g == Groups.OUTPOST } }
+    val shown = furniture.filter { g ->
+        when (filter) {
+            FurnFilter.ALL -> true
+            FurnFilter.OWN -> g.id in s.owned
+            FurnFilter.WANT -> g.id in s.goals
+            FurnFilter.STORAGE -> g.k in STORAGE_KINDS
+        }
+    }.groupBy { it.k ?: "other" }.toList().sortedBy { (k, _) -> if (k in STORAGE_KINDS) 0 else 1 }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+        item {
+            TipBanner("outpost", Modifier.padding(bottom = 8.dp), openHelp)
+            Text("Stash size", style = MaterialTheme.typography.titleLarge)
+            StashSizeCard(vm, s)
+            SectionTitle("Rooms")
+            val rs = s.bench["research_station"]
+            Text(if (rs != null) "Worked out from your Research Station level $rs: one room per level." else "Set your Research Station level on Goals → Workshop, or sync, and rooms fill in.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(rooms, key = { it.id }) { g -> GoalRow(vm, d, s, g) }
+        item {
+            SectionTitle("Furniture")
+            Text("ARC Tracker can't read the furniture you own, so mark it here. Want to craft keeps a piece's materials like any goal.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (s.owned.isEmpty() && furniture.any { it.how?.contains('S') == true }) AppCard(Modifier.padding(top = 8.dp)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Got the starter furniture?", style = MaterialTheme.typography.titleMedium)
+                    Text("The Outpost Migration gives ${furniture.count { it.how?.contains('S') == true }} pieces. Mark them all as owned in one go.",
+                        style = MaterialTheme.typography.bodySmall)
+                    Button({ vm.ownStarters() }, Modifier.padding(top = 8.dp)) { Text("Mark starter pieces as owned") }
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (f in FurnFilter.entries) {
+                    val n = when (f) { FurnFilter.OWN -> s.owned.size; FurnFilter.WANT -> furniture.count { it.id in s.goals }; else -> null }
+                    FilterChip(filter == f, { filter = f }, { Text(if (n != null && n > 0) "${f.label} ($n)" else f.label) })
+                }
+            }
+            if (furniture.isEmpty()) Text("The furniture catalogue isn't in your game data yet. Update game data in Settings.", Modifier.padding(vertical = 8.dp))
+            else if (shown.isEmpty()) Text("Nothing here yet.", Modifier.padding(vertical = 8.dp))
+        }
+        for ((kind, list) in shown) {
+            item(key = "k_$kind") {
+                Text(KIND_LABEL[kind] ?: kind.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+            }
+            items(list.sortedBy { it.n }, key = { it.id }) { g -> FurnitureRow(vm, d, s, g) }
+        }
+        item { StorageSection(vm, d, s); Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+/** A furniture piece: icon, how it is unlocked, its materials, and Own it / Want to craft. */
+@Composable
+private fun FurnitureRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal) {
+    val own = g.id in s.owned
+    val want = g.id in s.goals
+    var open by remember { mutableStateOf(false) }
+    val designNeeded = g.how == "R"
+    val rs = s.bench["research_station"] ?: 0
+    Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            GoalIcon(d, g, 44.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(g.n, style = MaterialTheme.typography.bodyLarge)
+                Text(g.pre ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            }
+            if (designNeeded && !own && rs < g.lv) Icon(Icons.Filled.Lock, "Design needs Research Station level ${g.lv}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+        }
+        Row(Modifier.padding(start = 56.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(own, { vm.setOwned(g.id, !own) }, { Text("Own it") })
+            FilterChip(want, { vm.setGoalState(g.id, if (want) GoalState.NONE else GoalState.SAVING) }, { Text("Want to craft") }, enabled = !own)
+        }
+        if (open || want) {
+            if (g.req.isNotEmpty()) Box(Modifier.padding(start = 56.dp, top = 6.dp)) { TileRow(d, g.req, width = 40.dp, showNames = false) }
+            if (designNeeded && !own) Text(
+                if (rs >= g.lv) "Research its design at the Research Station (${fmt(g.rp)} points), then craft it."
+                else "Its design needs Research Station level ${g.lv} and ${fmt(g.rp)} points. Find it under Goals → Research.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 56.dp, top = 4.dp),
+            )
+        }
+    }
+}

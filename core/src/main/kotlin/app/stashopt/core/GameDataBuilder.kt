@@ -190,7 +190,9 @@ object GameDataBuilder {
                 pre = g.pre?.let { Limits.name(it).take(Workshop.MAX_TEXT) }?.takeIf { it.isNotBlank() },
                 x = g.x.map { Limits.name(it).take(Workshop.MAX_TEXT) }.filter { it.isNotBlank() }.take(10),
                 st = g.st?.takeIf { Limits.validId(it) }, lv = g.lv.coerceIn(0, Workshop.MAX_LEVELS),
-                rp = g.rp.coerceIn(0, 1_000_000), k = g.k?.takeIf { it in setOf("blueprint", "design", "perk") },
+                rp = g.rp.coerceIn(0, 1_000_000),
+                k = if (g.g == Groups.FURNITURE) g.k?.let { Limits.name(it).take(20) } else g.k?.takeIf { it in setOf("blueprint", "design", "perk") },
+                how = g.how?.filter { it in "SPRF" }?.take(4), item = g.item?.takeIf { it in ids },
             )
         }.filter { it.req.isNotEmpty() || it.x.isNotEmpty() }.distinctBy { it.id }
         val stations = d.stations.filter { Limits.validId(it.id) }.distinctBy { it.id }.map {

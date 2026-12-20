@@ -124,13 +124,13 @@ class OptimizerTest {
         val s = AppState(inv = mapOf("cheap-trinket" to 4, "rifle" to 1, "metal-parts" to 10), slots = 4, furn = listOf(shelf), arcUsed = 8)
         val p = opt.plan(s)
         val now = opt.map(s, p, after = false)
-        assertEquals(listOf(Kind.MAT, Kind.GEAR, Kind.TRIN, null), now.groups.map { it.kind })
-        assertEquals(4, now.groups.first { it.kind == Kind.TRIN }.slots.count { it.mark == SlotMark.MOVED })
+        assertEquals(listOf(StashCategory.WEAPONS, StashCategory.MATERIALS, StashCategory.TRINKETS, null), now.groups.map { it.category })
+        assertEquals(4, now.groups.first { it.category == StashCategory.TRINKETS }.slots.count { it.mark == SlotMark.MOVED })
         assertEquals(2, now.groups.last().slots.size) // 8 counted by ARC Tracker, 6 by the app
         assertEquals(8, now.used); assertEquals(4, now.over)
         assertEquals(4, now.groups.flatMap { it.slots }.count { it.over })
         val after = opt.map(s, p, after = true)
-        assertNull(after.groups.firstOrNull { it.kind == Kind.TRIN })
+        assertNull(after.groups.firstOrNull { it.category == StashCategory.TRINKETS })
         assertEquals(4, after.used); assertEquals(0, after.over)
     }
 

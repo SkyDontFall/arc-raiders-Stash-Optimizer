@@ -27,10 +27,13 @@ fun stashSizeSource(s: AppState): String {
 /** The stash size on the Storage screen: where it came from, a level and expeditions picker, and a number box. */
 @Composable
 fun StashSizeCard(vm: MainViewModel, s: AppState) {
-    val start = remember(s.slots, s.stashLevel, s.expeditions) { StashSize.pickerStart(s) }
+    val start = remember(s.slots, s.stashLevel, s.expeditions, s.ermal) { StashSize.pickerStart(s) }
     var level by remember(start) { mutableIntStateOf(start.first) }
     var expeditions by remember(start) { mutableIntStateOf(start.second) }
-    val total = StashSize.total(level, expeditions)
+    var ermal by remember(s.ermal) { mutableIntStateOf(s.ermal) }
+    // A synced size is the default: the picker sits behind "Size looks wrong?".
+    var open by remember { mutableStateOf(s.slotsFrom != StashSize.FROM_ARC) }
+    val total = StashSize.total(level, expeditions, ermal)
     Card(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -39,13 +42,17 @@ fun StashSizeCard(vm: MainViewModel, s: AppState) {
             }
             Text(stashSizeSource(s), style = MaterialTheme.typography.bodySmall,
                 color = if (s.slotsFrom == StashSize.FROM_ARC) Good else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!open) { TextButton({ open = true }, contentPadding = PaddingValues(0.dp)) { Text("Size looks wrong?") }; return@Column }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             Text("Work it out", fontWeight = FontWeight.SemiBold)
-            Text("Your stash starts at 64 slots. Each expansion level adds 24, up to level 12, and each Expedition you complete adds 12.", style = MaterialTheme.typography.bodySmall)
+            Text("Your stash starts at 64 slots. Each expansion level adds 24, up to level 12. Each Expedition you complete adds 12, and so does each Stash Expansion bought from Ermal.", style = MaterialTheme.typography.bodySmall)
             Stepper("Expansion level", level, 1, StashSize.MAX_LEVEL, "${StashSize.levelSlots(level)} slots") { level = it }
             Stepper("Expeditions completed", expeditions, 0, StashSize.MAX_EXPEDITIONS, "+${StashSize.expeditionSlots(expeditions)}") { expeditions = it }
-            Text(StashSize.describe(level, expeditions), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
-            Button({ vm.setStashSize(total, level, expeditions) }, enabled = total != s.slots || s.slotsFrom != StashSize.FROM_YOU || s.stashLevel != level,
+            Stepper("Stash Expansions from Ermal", ermal, 0, StashSize.MAX_ERMAL, "+${StashSize.ermalSlots(ermal)}") { ermal = it }
+            Text(StashSize.describe(level, expeditions, ermal), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
+            if (s.slotsFrom == StashSize.FROM_ARC && total != s.slots) Text("ARC Tracker says ${fmt(s.slots)}. Pick the one that matches the game.",
+                style = MaterialTheme.typography.bodySmall, color = Warn)
+            Button({ vm.setStashSize(total, level, expeditions, ermal) }, enabled = total != s.slots || s.slotsFrom != StashSize.FROM_YOU || s.stashLevel != level || s.ermal != ermal,
                 modifier = Modifier.padding(top = 8.dp)) { Text("Use $total slots") }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             Text("Or type the number", fontWeight = FontWeight.SemiBold)

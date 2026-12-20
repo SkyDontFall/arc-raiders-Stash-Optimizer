@@ -18,21 +18,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stashopt.core.*
 
 
+/** Storage furniture the plan fills, crafting choices and what is stored, on the Outpost tab. */
 @Composable
-fun StorageScreen(vm: MainViewModel) {
-    val data by vm.data.collectAsStateWithLifecycle()
-    val s by vm.state.collectAsStateWithLifecycle()
-    val d = data ?: return
+fun StorageSection(vm: MainViewModel, d: GameData, s: AppState) {
     var editing by remember { mutableStateOf<Furniture?>(null) }
     var pickCatalog by remember { mutableStateOf(false) }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Stash size", style = MaterialTheme.typography.titleLarge)
-        StashSizeCard(vm, s)
-
-        SectionTitle("Workshop levels")
-        Text("Station levels are now on Goals → Workshop, with what each upgrade needs and what it crafts.", style = MaterialTheme.typography.bodySmall)
-
+    Column {
         SectionTitle("Crafting choices")
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Also suggest crafting weapons, shields and attachments", Modifier.weight(1f))
@@ -46,8 +38,8 @@ fun StorageScreen(vm: MainViewModel) {
             }
         }
 
-        SectionTitle("Outpost furniture")
-        Text("Each furniture slot holds one stack. Things in furniture can't be used for crafting.", style = MaterialTheme.typography.bodySmall)
+        SectionTitle("Storage the plan fills")
+        Text("Each furniture slot holds one stack. Things in furniture can't be used for crafting. Storage pieces you mark as owned above are added here.", style = MaterialTheme.typography.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ pickCatalog = true }) { Text("Add furniture") }
             OutlinedButton({ editing = Furniture("c" + System.currentTimeMillis(), "", 4, setOf(Accepts.TRINKETS)) }) { Text("Add your own") }
@@ -71,7 +63,6 @@ fun StorageScreen(vm: MainViewModel) {
             supportingContent = { Text("${fmt(q)} stored") },
             trailingContent = { TextButton({ vm.unstore(id) }) { Text("Back to stash") } },
         )
-        Spacer(Modifier.height(24.dp))
     }
 
     if (pickCatalog) AlertDialog(

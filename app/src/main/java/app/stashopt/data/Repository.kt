@@ -92,7 +92,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         if (loaded) return@withLock
         withContext(Dispatchers.IO) {
             val choice = DataChoice.choose(readCachedData(), readBundledData())
-            val d = choice.data
+            val d = withFurniture(choice.data)
             if (choice.note != null) {
                 // The saved copy is old or incomplete: remove it so it can't come back.
                 try { dataFile.delete() } catch (_: Exception) { }
@@ -205,6 +205,11 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         }
     }
 
+    /** Game data saved before 2.0 has no furniture goals: add them from the bundled catalogue. */
+    private fun withFurniture(d: GameData): GameData = if (d.goals.any { it.g == Groups.FURNITURE }) d else try {
+        GameDataBuilder.validate(d.copy(goals = d.goals + Workshop.furnitureGoals(bundledWorkshop(), Matcher(d.items))))
+    } catch (e: Exception) { d }
+
     private fun setData(d: GameData) { _data.value = d; matcher = Matcher(d.items) }
 
     private fun readCachedData(): GameData? = try {
@@ -306,6 +311,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
                 val s = fetchStash(p.id)
                 updateProfile(p.id, fromSync = true) { st -> withRows(st, s.rows, true, s.capacity, true, s.used) }
                 syncHideout(p.id)
+                syncProgress(p.id)
                 anyOk = true
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -331,10 +337,45 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         val levels = Workshop.parseUserHideout(body, d.stations)
             ?: return@withContext "ARC Tracker's workshop answer couldn't be read, so your levels weren't changed. Try Update game data, then read your levels again."
         updateProfile(profile, fromSync = true) { s ->
-            val doneIds = d.goals.filter { g -> g.st != null && g.lv in 1..(levels[g.st] ?: 0) }.map { it.id }
-            s.copy(bench = s.bench + levels, done = s.done + doneIds)
+            val doneIds = d.goals.filter { g -> g.st != null && g.lv in 1..(levels[g.st] ?: 0) }.map { it.id } +
+                UserSync.outpostRoomsDone(levels["research_station"] ?: 0, d.goals)
+            GoalStates.syncDone(s.copy(bench = s.bench + levels), doneIds)
         }
         null
+    }
+
+    /** What the last progress sync read, and which scopes were missing. Raw bodies are kept for the debug screen. */
+    data class ProgressResult(val done: Int, val missingScopes: List<String>, val failed: List<String>, val raw: Map<String, String>)
+
+    /**
+     * Reads quests, projects, blueprints and profile from ARC Tracker and marks what is done.
+     * Each part is optional: a missing scope (403) or an unreadable answer only skips that part.
+     */
+    suspend fun syncProgress(profile: String = vault.active): ProgressResult = withContext(Dispatchers.IO) {
+        val d = _data.value ?: return@withContext ProgressResult(0, emptyList(), emptyList(), emptyMap())
+        val m = matcher ?: Matcher(d.items)
+        val missing = ArrayList<String>(); val failed = ArrayList<String>(); val raw = LinkedHashMap<String, String>()
+        suspend fun get(path: String, scope: String, params: Map<String, String> = emptyMap()): String? = try {
+            arcTracker.fetchUser(path, params, profile).also { raw[path] = it.take(6000) }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is app.stashopt.net.HttpFailure && e.code == 403) missing += scope else failed += path
+            null
+        }
+        val done = HashSet<String>()
+        get("quests", "Quests", mapOf("filter" to "completed"))?.let { done += UserSync.doneQuests(it, d.goals, assumeDone = true) }
+        get("projects", "Projects")?.let { done += UserSync.doneProjectPhases(it, d.goals) }
+        var learned: Set<String>? = null
+        get("blueprints", "Blueprints", mapOf("filter" to "learned"))?.let { val (items, goals) = UserSync.learnedBlueprints(it, d, m, assumeLearned = true); learned = items; done += goals }
+        var player: Pair<String?, Int?> = null to null
+        get("profile", "Profile")?.let { player = UserSync.profile(it) }
+        updateProfile(profile, fromSync = true) { s ->
+            GoalStates.syncDone(s, done).copy(
+                learned = learned ?: s.learned,
+                player = player.first ?: s.player, playerLevel = player.second ?: s.playerLevel,
+            )
+        }
+        ProgressResult(done.size, missing, failed, raw)
     }
 
     // ---- Game data refresh ----

@@ -39,8 +39,12 @@ data class Goal(
     val lv: Int = 0,
     /** Research Points needed (Research Station researches). */
     val rp: Int = 0,
-    /** Research kind: blueprint, design or perk. */
+    /** Research kind: blueprint, design or perk. Outpost furniture: its kind (shelves, stash, sofa...). */
     val k: String? = null,
+    /** Outpost furniture: how it is obtained, letters S starter, P Outpost project, R researched design, F found. */
+    val how: String? = null,
+    /** Outpost furniture: the MetaForge item id of the piece (for its icon). */
+    val item: String? = null,
 )
 
 /** A workshop station. Its upgrades are the goals whose st is this id. */
@@ -53,6 +57,29 @@ object Groups {
     const val PROJECTS = "Projects"
     const val QUESTS = "Quests"
     const val RESEARCH = "Research Station"
+    const val FURNITURE = "Outpost furniture"
+}
+
+/** What the user wants from a goal: one state, shown as one control. */
+enum class GoalState { NONE, SAVING, DONE }
+
+object GoalStates {
+    fun of(s: AppState, id: String): GoalState = when (id) {
+        in s.done -> GoalState.DONE
+        in s.goals -> GoalState.SAVING
+        else -> GoalState.NONE
+    }
+
+    /** Sets one goal's state. Done goals keep nothing, so they leave the saving set. */
+    fun set(s: AppState, id: String, st: GoalState): AppState = when (st) {
+        GoalState.NONE -> s.copy(goals = s.goals - id, done = s.done - id, syncedDone = s.syncedDone - id)
+        GoalState.SAVING -> s.copy(goals = s.goals + id, done = s.done - id, syncedDone = s.syncedDone - id)
+        GoalState.DONE -> s.copy(goals = s.goals - id, done = s.done + id)
+    }
+
+    /** Marks goals done from an ARC Tracker sync, with the sync badge. Never un-does anything. */
+    fun syncDone(s: AppState, ids: Collection<String>): AppState =
+        if (ids.isEmpty()) s else s.copy(goals = s.goals - ids.toSet(), done = s.done + ids, syncedDone = s.syncedDone + ids)
 }
 
 @Serializable
@@ -118,10 +145,47 @@ data class AppState(
     val expeditions: Int = 0,
     /** Slots in use as ARC Tracker counted them at the last sync. 0 = unknown, or the stash changed since. */
     val arcUsed: Int = 0,
+    /** Stash Expansions bought from Ermal, as picked by hand (+12 slots each). */
+    val ermal: Int = 0,
+    /** Goals ARC Tracker reported as done (shown with a sync badge). */
+    val syncedDone: Set<String> = emptySet(),
+    /** Outpost furniture goal ids (f_...) the user owns. */
+    val owned: Set<String> = emptySet(),
+    /** From ARC Tracker's profile: player name and level, when known. */
+    val player: String = "",
+    val playerLevel: Int = 0,
+    /** Blueprints ARC Tracker says are learned (MetaForge ids of the items they make). */
+    val learned: Set<String> = emptySet(),
 )
 
 enum class Kind(val label: String) {
     MAT("Materials"), RES("Research items"), USE("Ammo and consumables"), GEAR("Weapons and gear"), TRIN("Trinkets"), OTH("Keys and other")
+}
+
+/**
+ * Stash groups, in the order the game sorts its stash by type. Each is one or more of the item
+ * types the game prints on item cards (MetaForge's item_type uses the same names).
+ */
+enum class StashCategory(val label: String, val types: Set<String>) {
+    WEAPONS("Weapons", setOf("Weapon")),
+    MODS("Mods", setOf("Modification")),
+    AUGMENTS("Augments and shields", setOf("Augment", "Shield")),
+    AMMO("Ammo", setOf("Ammunition")),
+    QUICK_USE("Quick use", setOf("Quick Use")),
+    KEYS("Keys", setOf("Key")),
+    MATERIALS("Materials", setOf("Basic Material", "Topside Material", "Refined Material", "Material", "Misc")),
+    NATURE("Nature", setOf("Nature")),
+    RECYCLABLES("Recyclables", setOf("Recyclable")),
+    RESEARCH("Research items", setOf("Research Item")),
+    TRINKETS("Trinkets", setOf("Trinket")),
+    OTHER("Other", emptySet());
+
+    companion object {
+        private val byType = entries.flatMap { c -> c.types.map { it to c } }.toMap()
+        fun of(it: GameItem?): StashCategory = it?.let { byType[it.t] } ?: OTHER
+        /** Materials sort by tier inside their group: basic, topside, refined. */
+        fun tier(it: GameItem?): Int = when (it?.t) { "Basic Material" -> 0; "Topside Material" -> 1; "Refined Material" -> 2; else -> 3 }
+    }
 }
 
 object Types {

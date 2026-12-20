@@ -2,7 +2,15 @@
 
 package app.stashopt.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -17,26 +25,35 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stashopt.core.*
 
+private val SEGMENTS = listOf("Saving for", "Quests", "Projects", "Research", "Workshop")
+
 @Composable
-fun GoalsScreen(vm: MainViewModel) {
+fun GoalsScreen(vm: MainViewModel, openHelp: () -> Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val s by vm.state.collectAsStateWithLifecycle()
     val c by vm.computed.collectAsStateWithLifecycle()
+    val note by vm.progressNote.collectAsStateWithLifecycle()
     val d = data ?: return
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val res = c?.plan?.reserve ?: emptyMap()
     Column(Modifier.fillMaxSize()) {
-        TabRow(tab) {
-            Tab(tab == 0, { tab = 0 }, text = { Text("Workshop") })
-            Tab(tab == 1, { tab = 1 }, text = { Text("Goals") })
-            Tab(tab == 2, { tab = 2 }, text = { Text("Research") })
+        Column(Modifier.padding(horizontal = 16.dp)) {
+            TipBanner("goals", Modifier.padding(vertical = 6.dp), openHelp)
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SEGMENTS.forEachIndexed { i, l ->
+                    val n = when (i) { 0 -> s.goals.size; else -> 0 }
+                    FilterChip(tab == i, { tab = i }, { Text(if (i == 0 && n > 0) "$l ($n)" else l) })
+                }
+            }
+            note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(bottom = 4.dp)) }
         }
         when (tab) {
-            0 -> WorkshopTab(vm, d, s, res)
-            1 -> GoalList(vm, d, s, res, setOf(Groups.OUTPOST, Groups.PROJECTS, Groups.QUESTS),
-                "Tick the Outpost rooms, projects and quests you're saving for. The plan keeps enough materials for them. Mark one Done when you finish it.",
-                "Search rooms, projects, quests")
-            else -> ResearchTab(vm, d, s, res)
+            0 -> GoalList(vm, d, s, res, { it.id in s.goals && it.g != Groups.RESEARCH || (it.g == Groups.RESEARCH && it.id in s.goals) },
+                "Everything you starred, across quests, projects, research, the workshop and Outpost furniture. The plan keeps their materials.", showDone = false, showMaterials = true)
+            1 -> GoalList(vm, d, s, res, { it.g == Groups.QUESTS }, "Quests that need items. ARC Tracker marks the ones you finished.")
+            2 -> GoalList(vm, d, s, res, { it.g == Groups.PROJECTS }, "Project phases. ARC Tracker marks the phases you finished.")
+            3 -> ResearchTab(vm, d, s, res)
+            else -> WorkshopTab(vm, d, s, res)
         }
     }
 }
@@ -70,7 +87,7 @@ private fun StationCard(vm: MainViewModel, d: GameData, s: AppState, st: Station
     val crafts = remember(d, st.id) { d.items.filter { st.id in it.b }.groupBy { it.bl }.toSortedMap() }
     var showAll by remember { mutableStateOf(false) }
     var showCrafts by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+    AppCard(Modifier.padding(vertical = 5.dp)) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BenchIcon(st.id, 44.dp, Modifier.padding(end = 12.dp))
@@ -110,6 +127,12 @@ private fun StationCard(vm: MainViewModel, d: GameData, s: AppState, st: Station
                     val locked = level != null && level < l
                     Text((if (st.max == 0) "Recipes" else "Level $l") + if (locked) " (not built yet)" else "", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     Box(Modifier.padding(top = 2.dp)) { TileRow(d, its.associate { it.id to it.q }, width = 44.dp, showNames = false) }
+                    // Learned blueprints come from ARC Tracker; until a sync reports some, nothing is shown as locked.
+                    val notLearned = if (s.learned.isEmpty()) emptyList() else its.filter { it.id !in s.learned && d.items.any { b -> b.t == "Blueprint" && Matcher.norm(b.n) == Matcher.norm(it.n + " blueprint") } }
+                    if (notLearned.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                        Icon(Icons.Filled.Lock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(" Blueprint not learned: " + notLearned.joinToString(", ") { it.n }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -130,8 +153,9 @@ private fun UpgradeRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal, isN
         g.pre?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn) }
         Box(Modifier.padding(top = 4.dp)) { TileRow(d, g.req, width = 48.dp, showNames = false) }
         if (!done) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { vm.toggleGoal(g.id) }) {
-            Checkbox(on, { vm.toggleGoal(g.id) })
-            Text("Keep these materials for it", style = MaterialTheme.typography.bodySmall)
+            Icon(if (on) Icons.Filled.Star else Icons.Filled.StarBorder, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(8.dp))
+            Text(if (on) "Saving for it" else "Save for it", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -181,58 +205,106 @@ private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
     }
 }
 
+/** A goal's icon: the furniture piece, the blueprint's product, the first material, or a glyph for quests and projects. */
 @Composable
-private fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: String? = null) {
-    val on = goal.id in s.goals
-    val done = goal.id in s.done
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { vm.toggleGoal(goal.id) }.padding(vertical = 4.dp)) {
-        Checkbox(on, { vm.toggleGoal(goal.id) }, enabled = goal.req.isNotEmpty() || on)
-        Column(Modifier.weight(1f)) {
-            Text(goal.n)
-            val sub = listOfNotNull(extra, goal.pre?.takeIf { goal.g != Groups.RESEARCH }).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall)
-            if (goal.req.isNotEmpty()) Box(Modifier.padding(top = 4.dp)) { TileRow(d, goal.req, width = 40.dp, showNames = false) }
-            for (x in goal.x) Text("• $x", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun GoalIcon(d: GameData, g: Goal, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    val product = when {
+        g.item != null -> g.item
+        g.k == "blueprint" -> matcherFor(d).match(null, g.n.replace(Regex("(?i)\\s*blueprint\\s*$"), ""))
+        g.st != null -> null
+        else -> null
+    }
+    Box {
+        when {
+            g.st != null -> BenchIcon(g.st!!, size)
+            product != null -> ItemIcon(d.byId[product], product, size)
+            g.g == Groups.QUESTS || g.g == Groups.PROJECTS -> Box(Modifier.size(size).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
+                Icon(if (g.g == Groups.QUESTS) Icons.Filled.Person else Icons.Filled.Construction, null, tint = MaterialTheme.colorScheme.primary)
+            }
+            else -> g.req.keys.firstOrNull()?.let { ItemIcon(d.byId[it], it, size) } ?: Box(Modifier.size(size))
         }
-        FilterChip(done, { vm.toggleDone(goal.id) }, { Text("Done") }, modifier = Modifier.padding(start = 4.dp))
+        if (g.k == "blueprint") Icon(Icons.Filled.Description, "Blueprint", tint = Color(0xFF7AA2FF),
+            modifier = Modifier.align(Alignment.BottomEnd).size(size / 2.6f).background(Color(0xCC000000), CircleShape).padding(1.dp))
+    }
+}
+
+/**
+ * One goal, one control: the star means "saving for it"; swipe left (or the menu) marks it done.
+ * Goals ARC Tracker reported done carry a sync badge.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: String? = null) {
+    val st = GoalStates.of(s, goal.id)
+    val synced = goal.id in s.syncedDone
+    val have = goal.req.count { (id, q) -> (s.inv[id] ?: 0) >= q }
+    var expanded by remember { mutableStateOf(false) }
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        if (v == SwipeToDismissBoxValue.EndToStart) vm.setGoalState(goal.id, if (st == GoalState.DONE) GoalState.NONE else GoalState.DONE)
+        false
+    })
+    SwipeToDismissBox(state, enableDismissFromStartToEnd = false, gesturesEnabled = !synced, backgroundContent = {
+        Box(Modifier.fillMaxSize().background(if (st == GoalState.DONE) MaterialTheme.colorScheme.surfaceContainerHigh else Good), contentAlignment = Alignment.CenterEnd) {
+            Text(if (st == GoalState.DONE) "Not done" else "Done", fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 20.dp),
+                color = if (st == GoalState.DONE) MaterialTheme.colorScheme.onSurface else Color(0xFF00201A))
+        }
+    }) {
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable { expanded = !expanded }.padding(vertical = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                GoalIcon(d, goal)
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                    Text(goal.n, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                    val sub = listOfNotNull(
+                        if (st == GoalState.DONE) (if (synced) "Done · from ARC Tracker" else "Done") else if (goal.req.isNotEmpty()) "Have $have of ${goal.req.size}" else null,
+                        extra, goal.pre?.takeIf { goal.g != Groups.RESEARCH && goal.g != Groups.FURNITURE },
+                    ).joinToString(" · ")
+                    if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall,
+                        color = if (st != GoalState.DONE && goal.req.isNotEmpty() && have == goal.req.size) Good else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (synced) Icon(Icons.Filled.CloudDone, "Synced from ARC Tracker", tint = Good, modifier = Modifier.size(20.dp))
+                else if (st != GoalState.DONE) IconButton({ vm.setGoalState(goal.id, if (st == GoalState.SAVING) GoalState.NONE else GoalState.SAVING) }, enabled = goal.req.isNotEmpty() || st == GoalState.SAVING) {
+                    Icon(if (st == GoalState.SAVING) Icons.Filled.Star else Icons.Filled.StarBorder, if (st == GoalState.SAVING) "Saving for it" else "Save for it",
+                        tint = if (st == GoalState.SAVING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (expanded) {
+                if (goal.req.isNotEmpty()) Box(Modifier.padding(start = 52.dp, top = 6.dp)) { TileRow(d, goal.req, width = 40.dp, showNames = false) }
+                for (x in goal.x) Text("• $x", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 52.dp))
+                if (!synced) TextButton({ vm.setGoalState(goal.id, if (st == GoalState.DONE) GoalState.NONE else GoalState.DONE) }, Modifier.padding(start = 40.dp)) {
+                    Text(if (st == GoalState.DONE) "Mark as not done" else "Mark as done")
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>, groupsShown: Set<String>, intro: String, hint: String) {
-    var q by remember { mutableStateOf("") }
-    val open = remember { mutableStateMapOf<String, Boolean>() }
-    val groups = remember(d, q) {
+private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>, pick: (Goal) -> Boolean, intro: String, showDone: Boolean = true, showMaterials: Boolean = false) {
+    var q by rememberSaveable { mutableStateOf("") }
+    var doneOpen by remember { mutableStateOf(false) }
+    val (open, done) = remember(d, q, s.done, s.goals) {
         val f = Matcher.norm(q)
-        d.goals.filter { it.g in groupsShown }
-            .filter { g -> f.isEmpty() || Matcher.norm(g.n).contains(f) || g.req.keys.any { Matcher.norm(d.byId[it]?.n ?: it).contains(f) } }.groupBy { it.g }
-            .toList().sortedBy { (g, _) -> listOf(Groups.OUTPOST, Groups.PROJECTS, Groups.QUESTS).indexOf(g) }
+        d.goals.filter(pick).filter { g -> f.isEmpty() || Matcher.norm(g.n).contains(f) || g.req.keys.any { Matcher.norm(d.byId[it]?.n ?: it).contains(f) } }
+            .partition { it.id !in s.done }
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
-            Text(intro, style = MaterialTheme.typography.bodySmall)
-            val missing = listOfNotNull(
-                "Outpost rooms".takeIf { Groups.OUTPOST in groupsShown && d.goals.none { it.g == Groups.OUTPOST } },
-                "projects".takeIf { Groups.PROJECTS in groupsShown && d.goals.none { it.g == Groups.PROJECTS } },
-                "quests".takeIf { Groups.QUESTS in groupsShown && d.goals.none { it.g == Groups.QUESTS } },
-            )
-            if (missing.isNotEmpty()) DataMissingNote(vm, "${missing.joinToString(" and ").replaceFirstChar { it.uppercase() }} aren't in your game data yet. Update game data to add them.")
-            OutlinedTextField(q, { q = it.take(80) }, label = { Text(hint) }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            Text(intro, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(q, { q = it.take(80) }, placeholder = { Text("Search goals or materials") }, singleLine = true,
+                leadingIcon = { Icon(Icons.Filled.Search, null) }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+            if (open.isEmpty()) Text(if (showMaterials) "Nothing starred yet. Star a quest, project, research, upgrade or piece of furniture." else "Nothing here.",
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
         }
-        for ((g, gs) in groups) {
-            val ticked = gs.count { it.id in s.goals }
-            val isOpen = open[g] ?: (q.isNotEmpty() || ticked > 0)
-            item(key = "h_$g") {
-                ListItem(
-                    headlineContent = { Text(g, fontWeight = FontWeight.SemiBold) },
-                    supportingContent = { Text("$ticked ticked of ${gs.size}") },
-                    trailingContent = { Text(if (isOpen) "Hide" else "Show") },
-                    modifier = Modifier.clickable { open[g] = !isOpen },
-                )
+        items(open.sortedWith(compareBy({ it.id !in s.goals }, { it.g }, { it.n })), key = { it.id }) { g -> GoalRow(vm, d, s, g) }
+        if (showDone && done.isNotEmpty()) {
+            item(key = "done_h") {
+                ListItem(headlineContent = { Text("Done (${done.size})", fontWeight = FontWeight.SemiBold) },
+                    trailingContent = { Icon(if (doneOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null) },
+                    modifier = Modifier.clickable { doneOpen = !doneOpen })
             }
-            if (isOpen) items(gs, key = { it.id }) { goal -> GoalRow(vm, d, s, goal) }
+            if (doneOpen) items(done, key = { it.id }) { g -> GoalRow(vm, d, s, g) }
         }
-        materials(d, s, res)
+        if (showMaterials) materials(d, s, res)
     }
 }
 

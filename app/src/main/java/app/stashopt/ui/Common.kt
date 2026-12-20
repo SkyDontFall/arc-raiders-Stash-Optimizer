@@ -77,3 +77,7 @@ fun ItemSheet(data: GameData, id: String, onDismiss: () -> Unit) {
         }
     }
 }
+
+/** One matcher per game data, shared by every row that needs a name lookup. */
+private var cachedMatcher: Pair<GameData, Matcher>? = null
+fun matcherFor(d: GameData): Matcher = cachedMatcher?.takeIf { it.first === d }?.second ?: Matcher(d.items).also { cachedMatcher = d to it }

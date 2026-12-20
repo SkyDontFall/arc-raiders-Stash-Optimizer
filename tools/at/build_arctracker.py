@@ -79,5 +79,17 @@ for line in open(R, encoding="utf-8"):
     if k == "perk": e["x"] = ["Finish its research task in a raid first"]
     out["research"].append(e)
 
+# Outpost furniture catalogue (ARC Tracker get_outposts): id;kind;how;research level;points;craft
+import os
+FURN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "furniture.txt")
+out["furniture"] = []
+for line in open(FURN, encoding="utf-8"):
+    if line.startswith("#") or not line.strip(): continue
+    fid, kind, how, lvl, rp, craft = line.rstrip("\n").split(";")
+    e = {"id": fid, "n": fid.replace("_", " ").title(), "k": kind, "how": how, "req": req(craft)}
+    if lvl: e["l"] = int(lvl)
+    if rp: e["rp"] = int(rp)
+    out["furniture"].append(e)
+
 json.dump(out, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
-print(len(out["stations"]), len(out["outpost"]), len(out["projects"]), len(out["research"]))
+print(len(out["stations"]), len(out["outpost"]), len(out["projects"]), len(out["research"]), len(out["furniture"]))

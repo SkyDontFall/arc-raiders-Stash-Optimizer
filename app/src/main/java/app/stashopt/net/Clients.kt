@@ -151,6 +151,21 @@ class ArcTrackerClient(private val vault: KeyVault) {
         }
     }
 
+    /**
+     * Another user endpoint: quests, projects, blueprints or profile (GET /api/v2/user/<path>).
+     * Needs its scope ticked on the API key; a 403 means it isn't.
+     */
+    suspend fun fetchUser(path: String, params: Map<String, String> = emptyMap(), profile: String = vault.active): String {
+        require(path in setOf("quests", "projects", "blueprints", "profile"))
+        if (!hasKeys(profile)) throw MissingKeys()
+        val b = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/$path").addQueryParameter("locale", "en")
+        for ((k, v) in params) b.addQueryParameter(k, v)
+        return clientFor(profile).newCall(Request.Builder().url(b.build()).get().build()).execute().use { r ->
+            if (!r.isSuccessful) throw Http.failure(r)
+            Http.readCapped(r)
+        }
+    }
+
     /** (keys work, plain message). A 404 means the keys work but there is no stash yet. */
     suspend fun test(): Pair<Boolean, String> = try {
         fetchStash().let { true to "Connected: ${it.entries.size} item types found in your stash." }

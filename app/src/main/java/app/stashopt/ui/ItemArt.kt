@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.sp
 import app.stashopt.core.GameData
 import app.stashopt.core.GameItem
 import app.stashopt.core.Limits
-import app.stashopt.core.Types
+import app.stashopt.core.StashCategory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -129,5 +129,5 @@ fun TileRow(data: GameData, items: Map<String, Int>, width: Dp = 64.dp, showName
 
 /** Compact one-line facts for an item: kind · stacks to N · value. */
 fun itemFacts(it: GameItem?): String = if (it == null) "" else listOfNotNull(
-    Types.kind(it).label.substringBefore(" and").trim(), "stacks to ${it.s}", if (it.v > 0) "${fmt(it.v)} coins" else null,
+    StashCategory.of(it).label, "stacks to ${it.s}", if (it.v > 0) "${fmt(it.v)} coins" else null,
 ).joinToString(" · ")

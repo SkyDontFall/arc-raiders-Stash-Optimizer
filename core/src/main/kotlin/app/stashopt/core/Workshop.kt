@@ -11,6 +11,8 @@ data class WsLevel(val l: Int, val req: Map<String, Int>, val pre: String?)
 data class WsStation(val id: String, val n: String, val levels: List<WsLevel>, val note: String?)
 data class WsGoal(val id: String, val n: String, val req: Map<String, Int>, val pre: String? = null, val x: List<String> = emptyList(), val rp: Int = 0, val k: String? = null, val l: Int = 0)
 data class WsProject(val id: String, val n: String, val phases: List<WsGoal>)
+/** One Outpost furniture piece: [how] letters S starter, P project, R research design, F found. */
+data class WsFurniture(val id: String, val n: String, val kind: String, val how: String, val req: Map<String, Int>, val l: Int = 0, val rp: Int = 0)
 
 data class WorkshopData(
     val stations: List<WsStation>,
@@ -23,6 +25,7 @@ data class WorkshopData(
     val names: Map<String, String>,
     val at: Long,
     val source: String,
+    val furniture: List<WsFurniture> = emptyList(),
 )
 
 object Workshop {
@@ -97,6 +100,13 @@ object Workshop {
             names = names,
             at = r.n("at")?.toLong()?.coerceAtLeast(0) ?: 0,
             source = text(r.s("source")) ?: "ARC Tracker",
+            furniture = r["furniture"].a()?.mapNotNull { e ->
+                val o = e.o() ?: return@mapNotNull null
+                val id = o.s("id")?.lowercase(); val n = text(o.s("n"))
+                if (!Limits.validId(id) || n == null) return@mapNotNull null
+                WsFurniture(id!!, n, text(o.s("k"))?.take(20) ?: "other", (o.s("how") ?: "").filter { it in "SPRF" }.take(4), qty(o["req"].o()),
+                    (o.n("l") ?: 0.0).coerceIn(0.0, MAX_LEVELS.toDouble()).toInt(), (o.n("rp") ?: 0.0).coerceIn(0.0, 1_000_000.0).toInt())
+            }?.take(300) ?: emptyList(),
         )
     }
 
@@ -235,6 +245,22 @@ object Workshop {
             goals.add(Goal("p_${p.id}_${i + 1}".take(80), Groups.PROJECTS, "${p.n}, phase ${i + 1}: ${ph.n}", map(ph.req), null, ph.x))
         }
         for (r in w.research) goals.add(Goal("r_${r.id}".take(80), Groups.RESEARCH, r.n, map(r.req), "Research Station level ${r.l}", r.x, rp = r.rp, k = r.k, lv = r.l))
+        goals += furnitureGoals(w, matcher, drop)
         return goals to stations
     }
+
+    /** Outpost furniture as goals (f_<id>): crafting materials, how it is unlocked, and its MetaForge item for the icon. */
+    fun furnitureGoals(w: WorkshopData, matcher: Matcher, drop: () -> Unit = {}): List<Goal> = w.furniture.map { f ->
+        val req = LinkedHashMap<String, Int>()
+        for ((id, q) in f.req) { val mf = matcher.match(id, w.names[id]); if (mf == null) drop() else req.merge(mf, q, Int::plus) }
+        val item = matcher.match(f.id, f.n)
+        Goal("f_${f.id}".take(80), Groups.FURNITURE, matcher.nameOf(item) ?: f.n, req, unlockText(f), k = f.kind, how = f.how, rp = f.rp, lv = f.l, item = item)
+    }
+
+    fun unlockText(f: WsFurniture): String = listOfNotNull(
+        "Starter piece".takeIf { 'S' in f.how },
+        "Outpost project".takeIf { 'P' in f.how },
+        "Design: Research Station level ${f.l}, ${f.rp} points".takeIf { 'R' in f.how },
+        "Design found in raids".takeIf { 'F' in f.how },
+    ).joinToString(" · ")
 }

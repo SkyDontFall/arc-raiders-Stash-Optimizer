@@ -76,6 +76,12 @@ object StateSanitizer {
             stashLevel = s.stashLevel.coerceIn(0, StashSize.MAX_LEVEL),
             expeditions = s.expeditions.coerceIn(0, StashSize.MAX_EXPEDITIONS),
             arcUsed = s.arcUsed.coerceIn(0, Limits.MAX_SLOTS * 3),
+            ermal = s.ermal.coerceIn(0, StashSize.MAX_ERMAL),
+            syncedDone = s.syncedDone.filter { Limits.validId(it) && it in s.done }.take(5000).toSet(),
+            owned = s.owned.filter { Limits.validId(it) }.take(500).toSet(),
+            player = Limits.name(s.player).take(40),
+            playerLevel = s.playerLevel.coerceIn(0, 999),
+            learned = s.learned.filter { Limits.validId(it) }.take(2000).toSet(),
         )
     }
 }
