@@ -48,13 +48,18 @@ MetaForge: items, prices, recipes, icons.
 - Synced size is default; hand picker is fallback: level + expeditions + Ermal expansions.
 - Stash map: summary segmented bar, 10-col icon tiles w/ counts, sticky group headers, plan corner marks, bottom-sheet detail (no scroll jump), filters, list view.
 - 2.0 nav: Today | Stash (incl. Load/sync) | Goals (segments) | Outpost; Settings + account under avatar. Apple HIG feel in Compose: large titles, inset grouped lists, sheets, swipe actions. Dark #0B0B0C, card #1C1C1E, accent ARC yellow #F2C14E, Inter.
+- Stash categories = game item types (as on in-game item cards; MetaForge `t`), 12 groups in game order: Weapons, Mods, Augments+shields, Ammo, Quick use, Keys, Materials (tiered), Nature, Recyclables, Research items, Trinkets, Other. Replaces Kind's 6 groups in the Stash screen.
+- Stash sort (remembered): Game order (default), Biggest category first (groups by slots), Most slots, Rarity, Value (qty x v), Plan first, A to Z, Quantity. Grouped sorts = sticky collapsible headers; filter chips per group.
+- Themes (Settings > Appearance, instant, remembered; Follow system pairs a light + dark pick): ARC Dark (default), OLED Black (#000, hairline borders), Light, Material You, Midnight, Rust, High contrast. Rarity/group colours >= 4.5:1 on every theme's cards.
+- Onboarding: 3 skippable intro cards; one-time per-screen tip (Got it / Learn more); (i) sheet per screen with annotated picture + glossary; Settings > Help: Replay intro, Reset tips. Built in 2.0 so tips match the new screens.
 - Icons on every item mention (20/32/44); blueprint = product icon + corner mark; fallback rarity tile + initials.
 
 ## Roadmap (in order)
 - [ ] 1.5.1 Plan-tab nav bug; tick+Done -> one state; stash size picker + Ermal expansions
+- [ ] 1.5.2 stash categories + sort options; theme picker (OLED Black and others)
 - [ ] 1.6 sync quests/projects/blueprints/profile; derive Outpost rooms; auto-done goals w/ sync badge; icons everywhere
 - [ ] 1.7 new stash map; furniture catalogue (103 pieces, ARC Tracker get_outposts) + Own/Want-to-craft goals
-- [ ] 2.0 4-tab nav, visual language, Today screen
+- [ ] 2.0 4-tab nav, visual language, Today screen, onboarding
 Roadmap doc: https://claude.ai/artifact/1iQfmKaruWJxh3wwV9ca9Z . Mockups: docs/redesign/mockups.html (also https://claude.ai/artifact/F3vskjZBZV1WpyFKEJZhNj). Both private to R.
 
 ## Changelog
