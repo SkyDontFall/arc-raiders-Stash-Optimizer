@@ -44,7 +44,8 @@ releases/: signed APKs + notes/<ver>.md. .github/workflows/release.yml: publishe
 ARC Tracker REST (docs arctracker.io/developers/docs). User, scoped key:
 stash(stash:read, has capacity+used) | hideout(hideout:read) | quests(quests:read) | projects(projects:read, season) | blueprints(blueprints:read, learned/missing) | profile | loadout | rounds.
 USED: stash, hideout, quests (filter=completed), projects, blueprints (filter=learned), profile. Field names inside data are undocumented: UserSync tries several spellings; Debug screen shows raw bodies of the last sync. Verify against R's real responses.
-NOT AVAILABLE anywhere: owned Outpost furniture, perk/design research done. Outpost rooms installed = Research Station level (1 room per level, 4 = all).
+Perks researched: in the stash as 0-value items of type `Research` (perk ids, e.g. `compact_combustion_charges`); take no slot. Amplified variants (`*_amplified_*`) are Legendary in ARC Tracker, missing from MetaForge. Loadout: `/api/v2/user/loadout` (loadout:read).
+NOT AVAILABLE in the API: owned Outpost furniture (shown only on arctracker.io/outposts/mine, no endpoint), design research done. Outpost rooms installed = Research Station level (1 room per level, 4 = all).
 Ermal (Nomadic Envoys trader): Stash Expansion +12 slots, 200k coins of items; max count unknown. Expedition Vault (<=5) is not stash.
 MetaForge: items, prices, recipes, icons.
 
@@ -74,6 +75,7 @@ MetaForge: items, prices, recipes, icons.
 - [x] 1.7 new stash map; furniture catalogue (100 confirmed pieces) + Own/Want-to-craft goals (shipped in 2.0)
 - [x] 2.0 4-tab nav, visual language, Today screen, onboarding
 - [ ] 2.0.1 verify user endpoint parsing with R's raw responses; trader portraits / project emblems (no source yet); Inter font; contrast-aware Good/Warn
+- [ ] 2.1 (planned, awaiting R's OK; plan doc https://claude.ai/artifact/DnJpNwh9Ax88fq8TqZkpzv): Amplified weapons Legendary colour + perk subtitle; perks synced from stash Research items (excluded from slots); stash value/overflow/loadout; workshop icons traced from in-game glyphs in game order; Today: "See all N steps" tonal button, swipe left = hide suggestion (+ Settings > Hidden suggestions), fix green swipe bleed at card corners; Goals: 4-part segmented control (Saving for -> starred first + Today card), Research as in game (level picker + Blueprints/Designs/Research), Learned/Researched wording, drop cloud tick; (i) sheet: real previews instead of numbered boxes; Outpost: room-by-room manual checklist, ask ARC Tracker for a user outpost endpoint (sync in 2.2 if added)
 Roadmap doc: https://claude.ai/artifact/1iQfmKaruWJxh3wwV9ca9Z . Mockups: docs/redesign/mockups.html (also https://claude.ai/artifact/F3vskjZBZV1WpyFKEJZhNj). Both private to R.
 
 ## Changelog
