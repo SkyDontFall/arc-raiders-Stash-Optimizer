@@ -1,0 +1,96 @@
+# Publishes a GitHub Release for every signed APK in releases/ that has notes in releases/notes/.
+# Runs when main gets a new APK or notes, or by hand (Actions > Release > Run workflow).
+# It never builds or signs: the APK is the one signed locally (the keystore is never in the repo).
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "releases/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish missing releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          APKSIGNER="$BT/apksigner"
+          AAPT2="$BT/aapt2"
+
+          # Versions with both an APK and notes, oldest first.
+          versions=$(for f in releases/StashOptimizer-*.apk; do
+              v=${f#releases/StashOptimizer-}; v=${v%.apk}
+              [ -f "releases/notes/$v.md" ] && echo "$v"
+            done | sort -V)
+          [ -n "$versions" ] || { echo "Nothing to release"; exit 0; }
+          newest=$(echo "$versions" | tail -1)
+
+          for v in $versions; do
+            tag="v$v"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "$tag already released"; continue
+            fi
+            apk="releases/StashOptimizer-$v.apk"
+
+            # The APK must carry the version its name claims, and be signed.
+            name=$("$AAPT2" dump badging "$apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -1)
+            if [ "$name" != "$v" ]; then
+              echo "::error::$apk reports versionName '$name', expected '$v'"; exit 1
+            fi
+            certs=$("$APKSIGNER" verify --verbose --print-certs "$apk")
+            cert=$(echo "$certs" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+            schemes=$(echo "$certs" | sed -n 's/^Verified using \(v[0-9.]*\) scheme.*: true$/\1/p' | paste -sd, -)
+
+            out=$(mktemp -d)
+            cp "$apk" "$out/"
+            (cd "$out" && sha256sum "StashOptimizer-$v.apk" > "StashOptimizer-$v.apk.sha256")
+            sum=$(cut -d' ' -f1 "$out/StashOptimizer-$v.apk.sha256")
+            size=$(du -h "$apk" | cut -f1)
+
+            # Release from the commit that added this APK.
+            target=$(git log --diff-filter=A --format=%H -1 -- "$apk")
+
+            {
+              cat "releases/notes/$v.md"
+              echo
+              echo "## Install"
+              echo
+              echo "1. Download **StashOptimizer-$v.apk** below ($size) on your Android phone."
+              echo "2. Open it and allow installs from this source if asked."
+              echo "3. It installs over any earlier version and keeps your data (same signing key)."
+              echo
+              echo "## Verify"
+              echo
+              echo "| | |"
+              echo "|---|---|"
+              echo "| SHA-256 | \`$sum\` |"
+              echo "| Signing certificate SHA-256 | \`$cert\` |"
+              echo "| Signature schemes | $schemes |"
+              echo
+              echo "\`sha256sum -c StashOptimizer-$v.apk.sha256\` checks the download."
+            } > "$out/notes.md"
+
+            latest=false; [ "$v" = "$newest" ] && latest=true
+            gh release create "$tag" "$out/StashOptimizer-$v.apk" "$out/StashOptimizer-$v.apk.sha256" \
+              --title "Stash Optimizer $v" --notes-file "$out/notes.md" \
+              --target "$target" --latest="$latest"
+            echo "Released $tag from $target"
+          done
