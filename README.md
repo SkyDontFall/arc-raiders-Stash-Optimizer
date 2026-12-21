@@ -10,6 +10,14 @@ Stash full again? Stash Optimizer reads your stash (synced from ARC Tracker, or 
 exactly what to craft, sell, recycle, move into Outpost furniture or hand in for research, while keeping every
 material your workshop upgrades, projects, quests, blueprints and wishlist still need.
 
+<p align="center">
+  <img src="docs/screenshots/today.png" width="19%" alt="Today: free slots and next steps">
+  <img src="docs/screenshots/plan.png" width="19%" alt="Plan: what to craft and why">
+  <img src="docs/screenshots/stash.png" width="19%" alt="Stash list with slots and value">
+  <img src="docs/screenshots/goals.png" width="19%" alt="Goals: workshop levels synced from ARC Tracker">
+  <img src="docs/screenshots/outpost.png" width="19%" alt="Outpost: rooms, furniture and storage">
+</p>
+
 ## Key features
 
 - **Step-by-step cleanup plan**: a Today screen with the next best moves, and a stash map showing every slot now and after the plan.

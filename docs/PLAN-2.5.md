@@ -23,6 +23,6 @@ Source: R, 2026-12-21: polish the GitHub repo so it is easier to find, alongside
 - Waiting on R: description and topics are repo settings (About gear on the repo page); this environment cannot write them.
   - Description: Free Android companion app for ARC Raiders: frees up stash space by telling you what to craft, sell, recycle or keep for upgrades, quests and projects. Syncs with ARC Tracker.
   - Topics: arc-raiders, arcraiders, android, android-app, kotlin, jetpack-compose, material3, stash-manager, inventory-management, game-companion, companion-app, extraction-shooter, arc-tracker
-- Next: 3 to 4 phone screenshots (Today, Stash map, Goals, Wishlist) in docs/screenshots, shown in the README.
+- Screenshots: DONE. Five of R's phone screenshots (Today, Plan, Stash, Goals, Outpost) in docs/screenshots, 540 px wide, with the account name, avatar and Outpost code painted out.
 
 Total 2.
