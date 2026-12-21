@@ -1,4 +1,37 @@
-# Stash Optimizer (version 2.4.1)
+# Stash Optimizer for ARC Raiders
+
+**A free Android companion app for ARC Raiders that frees up stash space without throwing away what you still need.**
+
+[![Download APK](https://img.shields.io/badge/download-latest%20APK-2ea44f?logo=android&logoColor=white)](../../releases/latest)
+![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)
+![Kotlin + Jetpack Compose](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white)
+
+Stash full again? Stash Optimizer reads your stash (synced from ARC Tracker, or pasted as a list) and tells you
+exactly what to craft, sell, recycle, move into Outpost furniture or hand in for research, while keeping every
+material your workshop upgrades, projects, quests, blueprints and wishlist still need.
+
+## Key features
+
+- **Step-by-step cleanup plan**: a Today screen with the next best moves, and a stash map showing every slot now and after the plan.
+- **Never sell what you need**: tick the upgrades, projects, quests and researches you care about and their materials are kept.
+- **Wishlist and shopping list**: star goals or items, see progress, and get best-map hints from community drop rates.
+- **ARC Tracker sync**: stash, workshop levels, quests, projects, blueprints, Outpost and loadout, with background sync.
+- **Up-to-date game data**: items, prices, recipes and icons from MetaForge; workshop, Outpost and Research Station costs from ARC Tracker.
+- **Private by design**: API keys are encrypted on the phone, never logged and left out of backups. No ads, no tracking.
+- **Multiple game accounts**, light, dark and OLED themes, and offline use with the bundled game data.
+
+## Install
+
+1. Download the latest `StashOptimizer-<version>.apk` from the [Releases page](../../releases/latest).
+2. Open it on your Android phone (8.0 or newer) and allow installs from your browser or file manager when asked.
+3. Optional: add your ARC Tracker key in Settings to sync your stash automatically.
+
+Every release lists a SHA-256 checksum so you can verify the download. Updates install over the previous version.
+
+> Fan-made and unofficial. Not affiliated with or endorsed by Embark Studios, ARC Tracker or MetaForge.
+> ARC Raiders is a trademark of Embark Studios.
+
+## Details (version 2.4.1)
 
 An Android app for ARC Raiders that frees up stash space. It loads your stash from ARC Tracker (or a pasted
 list), then suggests what to craft, what to move into Outpost furniture, what to sell or recycle, and which

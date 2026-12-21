@@ -15,4 +15,14 @@ Source: R, 2026-12-21: the intro's background and text colours look wrong after 
 
 Result (v2.4.1): IntroScreen now sits in a Surface with background/onBackground; release build signed with the usual key. No emulator in the build environment, so the on-device screenshots are left to R.
 
-Total 1.
+## 2. GitHub repo discoverability (S, no app change)
+
+Source: R, 2026-12-21: polish the GitHub repo so it is easier to find, alongside sharing it on Discord and Reddit.
+
+- Done: README opens with a one-line pitch, download and platform badges, Key features, a 3-step Install from the latest Release APK and an unofficial fan-made disclaimer. Earlier README content kept below. No app screenshots in the repo yet.
+- Waiting on R: description and topics are repo settings (About gear on the repo page); this environment cannot write them.
+  - Description: Free Android companion app for ARC Raiders: frees up stash space by telling you what to craft, sell, recycle or keep for upgrades, quests and projects. Syncs with ARC Tracker.
+  - Topics: arc-raiders, arcraiders, android, android-app, kotlin, jetpack-compose, material3, stash-manager, inventory-management, game-companion, companion-app, extraction-shooter, arc-tracker
+- Next: 3 to 4 phone screenshots (Today, Stash map, Goals, Wishlist) in docs/screenshots, shown in the README.
+
+Total 2.
