@@ -157,7 +157,10 @@ private val INTRO = listOf(
 fun IntroScreen(onDone: () -> Unit) {
     val pager = rememberPagerState(pageCount = { INTRO.size })
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().padding(24.dp)) {
+    // The intro is shown before AppRoot's Scaffold, so it needs its own Surface: without it, text with no
+    // colour of its own (the card titles) falls back to black, unreadable on the dark themes (2.4.1 fix).
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onDone) { Text("Skip") } }
         HorizontalPager(pager, Modifier.weight(1f)) { i ->
             val c = INTRO[i]
@@ -181,5 +184,6 @@ fun IntroScreen(onDone: () -> Unit) {
         Button({ if (last) onDone() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }, Modifier.fillMaxWidth().height(52.dp)) {
             Text(if (last) "Get started" else "Next")
         }
+    }
     }
 }
