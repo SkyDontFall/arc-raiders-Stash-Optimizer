@@ -66,7 +66,7 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
             TipBanner("today", Modifier.padding(bottom = 12.dp), openHelp)
             TodayHeader(s, p)
             WrongSizePrompt(s, p.usedNow) { go("outpost") }
-            SavingForCard(d, s, Modifier.padding(top = 12.dp)) { saving = true }
+            WishlistCard(d, s, Modifier.padding(top = 12.dp)) { saving = true }
             val steps = nextSteps(vm, d, p)
             Spacer(Modifier.height(8.dp))
             CollapsibleSection("today.steps", "Next steps", count = steps.size.takeIf { it > 0 }?.toString()) {
@@ -87,26 +87,7 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
     }
     sheet?.let { ItemSheet(d, it) { sheet = null } }
     sugg?.let { SuggestionSheet(vm, d, s, it) { sugg = null } }
-    if (saving) SavingForSheet(vm, d, s, comp.plan.reserve) { saving = false }
-}
-
-/** What you're saving for: a few goal icons and a count. Opens everything starred, with the materials kept. */
-@Composable
-private fun SavingForCard(d: GameData, s: AppState, modifier: Modifier = Modifier, open: () -> Unit) {
-    val goals = s.goals.mapNotNull { d.goalById[it] }.filter { it.id !in s.done }
-    if (goals.isEmpty()) return
-    AppCard(modifier.clickable(onClick = open)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Saving for ${goals.size} goal${if (goals.size == 1) "" else "s"}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                    for (g in goals.take(6)) GoalIcon(d, g, 32.dp)
-                    if (goals.size > 6) Text("+${goals.size - 6}", style = MaterialTheme.typography.labelLarge, modifier = Modifier.align(Alignment.CenterVertically))
-                }
-            }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Open", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+    if (saving) WishlistSheet(vm, d, s) { saving = false }
 }
 
 /** A step done a moment ago: one line with its own Undo, until Today is left. */

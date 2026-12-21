@@ -33,7 +33,7 @@ val GLOSSARY = linkedMapOf(
     "Slot" to "One square of your stash. A stack of an item takes one slot, however many are in it.",
     "Stack size" to "How many of an item fit in one slot. 120 Metal Parts that stack to 50 take 3 slots.",
     "Keep at least" to "An amount the plan never crafts, moves or sells below.",
-    "Reserve" to "Materials the plan holds back for the goals you are saving for.",
+    "Reserve" to "Materials the plan holds back for the wishes on your Wishlist.",
     "Plan step" to "One thing to do in game: craft, move to Outpost furniture, sell, recycle or hand in.",
     "Synced or manual" to "Synced values come from ARC Tracker and carry a small badge. Manual ones you set, and the next sync can fill them in.",
 )
@@ -64,8 +64,8 @@ val HELP = mapOf(
         "Filters" to "Freed by the plan, kept for goals, or items spread over several stacks.",
     ), listOf("Slot", "Plan step", "Reserve")),
     "goals" to ScreenHelp("goals", "Goals", "Star a goal and the plan keeps materials for it.", listOf(
-        "Segments" to "Quests, Projects, Research and Workshop. Starred goals come first in each; Today lists everything you're saving for.",
-        "Star" to "Saving for it: the plan keeps its materials.",
+        "Segments" to "Wishlist, Quests, Projects, Research and Workshop. Wishlist holds everything you starred, in the order your stash serves it; starred goals also come first in each tab.",
+        "Star" to "Puts it on your Wishlist: the plan keeps its materials.",
         "Swipe left" to "Mark it done (Learned, Researched or Built). Done goals fold into a section at the bottom.",
         "Research" to "Like the bench in game: pick a level, then Blueprints, Designs or Research (weapon perks).",
         "From ARC Tracker" to "ARC Tracker reported it, so it updates by itself on every sync.",

@@ -22,6 +22,8 @@ data class GameItem(
     val ry: Map<String, Int>? = null,
     /** Research Points one gives at the Research Station (research items only). */
     val rp: Int = 0,
+    /** MetaForge loot area: where in a raid it turns up ("Exodus", "Commercial, Residential", "ARC"). */
+    val la: String? = null,
 )
 
 @Serializable
@@ -84,9 +86,11 @@ object GoalStates {
 
     /** Sets one goal's state. Done goals keep nothing, so they leave the saving set. */
     fun set(s: AppState, id: String, st: GoalState): AppState = when (st) {
-        GoalState.NONE -> s.copy(goals = s.goals - id, done = s.done - id, syncedDone = s.syncedDone - id)
-        GoalState.SAVING -> s.copy(goals = s.goals + id, done = s.done - id, syncedDone = s.syncedDone - id)
-        GoalState.DONE -> s.copy(goals = s.goals - id, done = s.done + id)
+        GoalState.NONE -> s.copy(goals = s.goals - id, done = s.done - id, syncedDone = s.syncedDone - id, wishOrder = s.wishOrder - id)
+        // A new star goes to the bottom of the Wishlist; starring again keeps its place.
+        GoalState.SAVING -> s.copy(goals = s.goals + id, done = s.done - id, syncedDone = s.syncedDone - id,
+            wishOrder = if (id in s.goals) s.wishOrder else Wishlist.order(s).let { o -> if (id in o) o else o + id })
+        GoalState.DONE -> s.copy(goals = s.goals - id, done = s.done + id, wishOrder = s.wishOrder - id)
     }
 
     /** Marks goals done from an ARC Tracker sync, with the sync badge. Never un-does anything. */
@@ -189,6 +193,12 @@ data class AppState(
     val arcStashLevel: Int = 0,
     /** Quests in progress: goal id to [objectives done, objectives total], from the last sync. */
     val questProgress: Map<String, List<Int>> = emptyMap(),
+    /** Wishlist order, top = first served: goal ids and item wishes ("i:<item id>"). Starred goals not in it go last. */
+    val wishOrder: List<String> = emptyList(),
+    /** Item wishes: item id to how many the user wants. */
+    val itemWishes: Map<String, Int> = emptyMap(),
+    /** Wishes marked done, key to when, shown in a Done group for 7 days. */
+    val wishDone: Map<String, Long> = emptyMap(),
 )
 
 enum class Kind(val label: String) {

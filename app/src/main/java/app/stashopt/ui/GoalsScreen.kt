@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stashopt.core.*
 
-private val SEGMENTS = listOf("Quests", "Projects", "Research", "Workshop")
+private val SEGMENTS = listOf("Wishlist", "Quests", "Projects", "Research", "Workshop")
 
 /** The word the game uses for a finished goal of this kind. */
 fun doneWord(g: Goal): String = when {
@@ -48,22 +48,23 @@ fun GoalsScreen(vm: MainViewModel, openHelp: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             TipBanner("goals", Modifier.padding(vertical = 6.dp), openHelp)
-            // Four segments always fit on screen, so none hides off the edge.
+            // Five short segments still fit a phone's width, so none hides off the edge.
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                 SEGMENTS.forEachIndexed { i, l ->
                     SegmentedButton(tab == i, { tab = i }, SegmentedButtonDefaults.itemShape(i, SEGMENTS.size), icon = {}) {
-                        Text(l, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                        Text(l, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(bottom = 4.dp)) }
         }
         when (tab) {
-            0 -> GoalList(vm, d, s, res, { it.g == Groups.QUESTS }, "Quests that need items, by trader. Starred ones come first. ARC Tracker marks the ones you finished.",
+            0 -> WishlistTab(vm, d, s)
+            1 -> GoalList(vm, d, s, res, { it.g == Groups.QUESTS }, "Quests that need items, by trader. Starred ones come first. ARC Tracker marks the ones you finished.",
                 groupKey = "goals.quests", groupOf = { g -> g.n.substringAfterLast(" (", "").removeSuffix(")").ifBlank { "Other" } })
-            1 -> GoalList(vm, d, s, res, { it.g == Groups.PROJECTS }, "Project phases, by project. Starred ones come first. ARC Tracker marks the phases you finished.",
+            2 -> GoalList(vm, d, s, res, { it.g == Groups.PROJECTS }, "Project phases, by project. Starred ones come first. ARC Tracker marks the phases you finished.",
                 groupKey = "goals.projects", groupOf = { g -> g.n.substringBefore(", phase") })
-            2 -> ResearchTab(vm, d, s, res)
+            3 -> ResearchTab(vm, d, s, res)
             else -> WorkshopTab(vm, d, s, res)
         }
     }
@@ -177,7 +178,7 @@ private fun UpgradeRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal, isN
         if (!done) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { vm.toggleGoal(g.id) }) {
             Icon(if (on) Icons.Filled.Star else Icons.Filled.StarBorder, null, tint = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(8.dp))
-            Text(if (on) "Saving for it" else "Save for it", style = MaterialTheme.typography.bodySmall)
+            Text(if (on) "On your Wishlist" else "Add to Wishlist", style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -314,7 +315,7 @@ fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: Stri
                 }
                 if (st == GoalState.DONE) Icon(Icons.Filled.CheckCircle, doneWord(goal), tint = Good, modifier = Modifier.padding(12.dp).size(20.dp))
                 else IconButton({ vm.setGoalState(goal.id, if (st == GoalState.SAVING) GoalState.NONE else GoalState.SAVING) }, enabled = goal.req.isNotEmpty() || st == GoalState.SAVING) {
-                    Icon(if (st == GoalState.SAVING) Icons.Filled.Star else Icons.Filled.StarBorder, if (st == GoalState.SAVING) "Saving for it" else "Save for it",
+                    Icon(if (st == GoalState.SAVING) Icons.Filled.Star else Icons.Filled.StarBorder, if (st == GoalState.SAVING) "On your Wishlist" else "Add to Wishlist",
                         tint = if (st == GoalState.SAVING) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -327,19 +328,6 @@ fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: Stri
                     Text(if (st == GoalState.DONE) "Mark as not ${doneWord(goal).lowercase()}" else "Mark as ${doneWord(goal).lowercase()}")
                 }
             }
-        }
-    }
-}
-
-/** Everything starred, across every kind, with the materials the plan keeps for them. Opened from Today. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun SavingForSheet(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Text("Saving for", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
-        Box(Modifier.heightIn(max = 640.dp)) {
-            GoalList(vm, d, s, res, { it.id in s.goals }, "Everything you starred: quests, projects, research, the workshop and Outpost furniture. The plan keeps their materials.",
-                showDone = false, showMaterials = true)
         }
     }
 }
@@ -366,7 +354,7 @@ private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<Strin
         if (groupOf != null && groupKey != null && q.isBlank()) {
             // Starred first as their own group, then one collapsible section per trader or project.
             val starred = sorted.filter { it.id in s.goals }
-            if (starred.isNotEmpty()) section(sx, "$groupKey.starred", "Saving for", starred, itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
+            if (starred.isNotEmpty()) section(sx, "$groupKey.starred", "On your Wishlist", starred, itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
             for ((name, list) in sorted.filter { it.id !in s.goals }.groupBy(groupOf).toSortedMap()) {
                 section(sx, "$groupKey.$name", name, list, itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
             }

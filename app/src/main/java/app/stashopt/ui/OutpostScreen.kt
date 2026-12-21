@@ -10,6 +10,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -20,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.stashopt.core.*
 
-private enum class FurnFilter(val label: String) { ALL("All"), OWN("Own it"), WANT("Want to craft"), STORAGE("Storage") }
+private enum class FurnFilter(val label: String) { ALL("All"), OWN("Own it"), WANT("Wishlist"), STORAGE("Storage") }
 private val STORAGE_KINDS = setOf("stash", "cabinet", "shelves", "wardrobe", "weapon-display")
 private val KIND_LABEL = mapOf("stash" to "Stashes", "cabinet" to "Cabinets", "shelves" to "Shelves", "wardrobe" to "Wardrobes", "weapon-display" to "Weapon racks",
     "sofa" to "Sofas", "chair" to "Chairs", "stool" to "Stools", "table" to "Tables", "bed" to "Beds", "lamp" to "Lamps", "plant" to "Plants", "instrument" to "Instruments", "junk" to "Debris")
@@ -65,8 +67,8 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
         }
         item {
             SectionTitle("Furniture")
-            Text(if (synced) "Counts come from your Outpost on ARC Tracker. Change one by hand and yours stays until that piece changes in the game. Want to craft keeps a piece's materials like any goal."
-                else "Count your furniture here: tap Own it, then + for each extra piece. Or sync it from ARC Tracker with your Outpost code above. Want to craft keeps a piece's materials like any goal.",
+            Text(if (synced) "Counts come from your Outpost on ARC Tracker. Change one by hand and yours stays until that piece changes in the game. Star a piece to put it on your Wishlist: the plan keeps its materials."
+                else "Count your furniture here: tap Own it, then + for each extra piece. Or sync it from ARC Tracker with your Outpost code above. Star a piece to put it on your Wishlist: the plan keeps its materials.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!synced && s.owned.isEmpty() && furniture.any { it.how?.contains('S') == true }) AppCard(Modifier.padding(top = 8.dp)) {
                 Column(Modifier.padding(14.dp)) {
@@ -133,7 +135,7 @@ private fun FurnitureRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal) {
                 color = if (own) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             else if (!own) FilterChip(false, { vm.setOwned(g.id, true) }, { Text("Own it") })
             else OwnedStepper(s.ownedQty[g.id] ?: 1) { n -> vm.setOwnedQty(g.id, n) }
-            FilterChip(want, { vm.setGoalState(g.id, if (want) GoalState.NONE else GoalState.SAVING) }, { Text("Want to craft") }, enabled = !own)
+            FilterChip(want, { vm.setGoalState(g.id, if (want) GoalState.NONE else GoalState.SAVING) }, { Text("Wishlist") }, leadingIcon = { Icon(if (want) Icons.Filled.Star else Icons.Filled.StarBorder, null, Modifier.size(18.dp)) }, enabled = !own)
         }
         if (open || want) {
             if (g.req.isNotEmpty()) Box(Modifier.padding(start = 56.dp, top = 6.dp)) { TileRow(d, g.req, width = 40.dp, showNames = false) }

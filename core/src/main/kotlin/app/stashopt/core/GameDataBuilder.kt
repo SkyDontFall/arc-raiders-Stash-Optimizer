@@ -85,6 +85,7 @@ object GameDataBuilder {
                 id = id, n = name, t = type,
                 r = o.str("rarity")?.let { Limits.name(it) }?.takeIf { it.isNotEmpty() },
                 v = Limits.value(value), s = Limits.stack(stackRaw ?: 1.0),
+                la = o.str("loot_area")?.let { Limits.name(it) }?.takeIf { it.isNotEmpty() },
             )))
         }
         val known = raws.map { it.item.id }.toSet()

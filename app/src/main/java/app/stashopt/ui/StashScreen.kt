@@ -169,6 +169,8 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
     val q = s.inv[id] ?: 0
     var details by remember { mutableStateOf(false) }
     if (details) { ItemSheet(d, id) { details = false; onDismiss() }; return }
+    var wishing by remember { mutableStateOf(false) }
+    if (wishing) { WishCountSheet(vm, d, s, id) { wishing = false }; return }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -189,7 +191,13 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
             val kept = s.keep[id] ?: 0
             Text(if (kept > 0) "Always keeping ${fmt(kept)}. The plan never crafts, moves or sells below it." else "The plan never crafts, moves or sells below this amount.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            val keptFor = remember(s.goals, s.itemWishes, s.wishOrder) { Wishlist.keptFor(s, d, id) }
+            if (keptFor.isNotEmpty()) Text("Kept for " + keptFor.take(3).joinToString(", ") + if (keptFor.size > 3) " and ${keptFor.size - 3} more" else "",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            val wished = s.itemWishes[id] ?: 0
             InsetGroup(Modifier.padding(top = 12.dp)) {
+                row { InsetRow(if (wished > 0) "On your Wishlist" else "Add to Wishlist", icon = if (wished > 0) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    value = if (wished > 0) "\u00d7" + fmt(wished) else null, chevron = true, onClick = { wishing = true }) }
                 row { InsetRow("Recipe and recycling", chevron = true, onClick = { details = true }) }
                 if (kept > 0) row { InsetRow("Stop keeping", onClick = { vm.stopKeeping(id) }) }
                 row { InsetRow("Remove from stash", destructive = true, onClick = { vm.removeItem(id); onDismiss() }) }

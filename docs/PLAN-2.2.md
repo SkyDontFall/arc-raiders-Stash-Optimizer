@@ -1,6 +1,6 @@
 # Stash Optimizer 2.2 plan
 
-Status: approved by R, building in batches; batches 1 to 3 done (2.2.0-preview3), batch 4 waits for R’s “next” (2026-12-21). Living copy: https://claude.ai/artifact/5CgDH9tembB5ytoUQHBGz7 (private to R). This file is the repo copy.
+Status: done, released as 2.2.0 (2026-12-21); all 4 batches built. Living copy: https://claude.ai/artifact/5CgDH9tembB5ytoUQHBGz7 (private to R). This file is the repo copy.
 
 ## Summary
 
@@ -30,7 +30,7 @@ R’s rule (2026-12-21): implement 3 items at a time, balanced so each batch is 
 | 1 | 1 Profile name and level (S), 2 Loadout gun, augment, shield (M), 3 Outpost furniture sync (L) | 6 | Sync parsing | Done (2.2.0-preview1) |
 | 2 | 4 Inset-group style (M), 5 Appearance Light/Dark/Automatic (M), 10 Collapsible sections (M) | 6 | Look and layout | Done (2.2.0-preview2) |
 | 3 | 6 Stash toolbar clipboard (S), 7 Station icons (M), 8 Auto-fill audit (L) | 6 | Fewer manual controls | Done (2.2.0-preview3) |
-| 4 | 9 Wishlist (L), then build, sign and release 2.2.0 | 3 + release | Wishlist and release | Waiting for “next” |
+| 4 | 9 Wishlist (L), then build, sign and release 2.2.0 | 3 + release | Wishlist and release | Done (2.2.0) |
 
 Why this order: batch 1 is the sync groundwork item 8 builds on; item 10’s collapsible headers reuse item 4’s InsetGroup; item 8 needs item 3’s Outpost layout. Each batch ends with a check against R’s real account (R, 2026-12-21): R’s live ARC Tracker data run through the app’s parsers, with a note of what matched and what could not be checked. Each of batches 1 to 3 also ends with tests passing, a commit to main and a signed preview APK (2.2.0 preview N) in the thread for R to try; it is not a GitHub Release. Batch 4 ships 2.2.0 with its Release.
 
@@ -221,3 +221,9 @@ One build, released as 2.2.0 with a GitHub Release (signed APK, notes, checksum)
 - [ ] Route B needs the Outpost made public. Is R fine with that if Route A does not work?
 - [ ] R’s raw profile and loadout bodies from the Debug screen would confirm the field names before coding. Can R send a screenshot or copy?
 - [ ] Anything else for 2.2?
+
+## Batch 4 notes and follow-ups (2026-12-21)
+
+- Drop rates: ARC Tracker has no public drop-rate endpoint (the connector has them, the app's API key does not). The shopping list shows where to look from MetaForge's loot areas (“Look in Exodus areas”, “Dropped by ARC machines”) and an ↗ button that opens the item on arctracker.io with its drop rates by map. A real best-map hint waits for an ARC Tracker endpoint.
+- Station icons (R, 2026-12-21: “soft edges when the original has sharp edges”): redrawn from exact shapes fitted to the game picture (tools/station-icons), shipped in 2.2.0.
+- Real-account check: R's 21 open item quests from ARC Tracker's Needed Items vs the app. The 7 quests the app knows match item for item and the Wishlist's shopping list gives the same counts (15 Wires, 1 Leaper Pulse Unit). **Follow-up for the next plan:** 14 quests (Clean Hands, Sizing Things Up, Nothing Ventured, Taking Stock, Belly of the Beast, A Prime Specimen, Bait Fetch Blast, Bombing Run, Combat Recon, Nothing Gained, Ruins and Reverberations, Settled in Full, Tracks of the Beast, Wires Crossed) have no item list in MetaForge's quest data, so the app can't plan for them. Fix idea: take quest needs from ARC Tracker (user quests endpoint or a bundled ARC Tracker quest snapshot). Not implemented until R says so.

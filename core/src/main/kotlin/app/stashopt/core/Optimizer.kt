@@ -76,6 +76,7 @@ class Optimizer(private val data: GameData) {
             val goal = data.goalById[g] ?: continue
             for ((id, q) in goal.req) r.merge(id, q, Int::plus)
         }
+        for ((id, n) in s.itemWishes) for ((i, q) in Wishlist.itemReq(data, id, n)) r.merge(i, q, Int::plus)
         return r.mapValues { it.value.coerceAtMost(Limits.MAX_QTY * 10) }
     }
 

@@ -191,7 +191,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---- Goals ----
     fun toggleGoal(id: String) = change { s -> GoalStates.set(s, id, if (id in s.goals) GoalState.NONE else GoalState.SAVING) }
     /** Sets a goal's one state. Marking it Done can be undone from the snackbar. */
-    fun setGoalState(id: String, st: GoalState) = change(if (st == GoalState.DONE) "Marked done" else null, record = true) { s -> GoalStates.set(s, id, st) }
+    fun setGoalState(id: String, st: GoalState) {
+        val was = GoalStates.of(state.value, id)
+        val msg = when {
+            st == GoalState.DONE -> "Marked done"
+            st == GoalState.SAVING && was != GoalState.SAVING -> "Added to your Wishlist"
+            st == GoalState.NONE && was == GoalState.SAVING -> "Removed from your Wishlist"
+            else -> null
+        }
+        change(msg, record = true) { s -> GoalStates.set(s, id, st) }
+    }
+
+    // ---- Wishlist ----
+    /** Wants [n] of an item (0 takes it off the Wishlist). */
+    fun setItemWish(id: String, n: Int) {
+        val had = state.value.itemWishes[id] ?: 0
+        change(when { n <= 0 && had > 0 -> "Removed from your Wishlist"; n > 0 && had == 0 -> "Added to your Wishlist"; else -> null }) { s -> Wishlist.setItem(s, id, n) }
+    }
+    /** A section of the Wishlist after a drag, top first. */
+    fun reorderWishes(keys: List<String>) = change(record = true) { s -> Wishlist.reorder(s, keys) }
+    fun wishDone(key: String) = change("Done: " + (data.value?.let { Wishlist.name(it, key) } ?: "wish")) { s -> Wishlist.done(s, key, System.currentTimeMillis()) }
+    fun removeWish(key: String) = change("Removed from your Wishlist") { s ->
+        if (Wishlist.isItem(key)) Wishlist.setItem(s, key.removePrefix(Wishlist.ITEM), 0) else Wishlist.setGoal(s, key, false)
+    }
     /** Outpost furniture: Own it (one). */
     fun setOwned(id: String, own: Boolean) = setOwnedQty(id, if (own) 1 else 0)
 

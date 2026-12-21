@@ -43,4 +43,41 @@ class RealAccountTest {
         println("Real account: ${p.size} of 9 quests in progress are item quests in the app: $p")
         assertEquals(75, UserSync.meProgress(progress, d.goals).first)
     }
+
+    /**
+     * Wishlist vs ARC Tracker's Needed Items for the same account: every open quest that needs items
+     * as a wish, the stash counts ARC Tracker read, and the app's own quest data. ARC Tracker shows
+     * 41 items across 18 kinds; 14 of its 21 quests have no item list in MetaForge's quest data (the
+     * app's source), so the app can only check the 7 it knows: their needs must match item for item,
+     * and the shopping list must come to what ARC Tracker counts for those 7 (15 Wires, 1 Leaper Pulse Unit).
+     */
+    @Test fun wishlistShoppingMatchesArcTrackerNeeds() {
+        val j = kotlinx.serialization.json.Json.parseToJsonElement(javaClass.getResource("/r-needs-2026-12-21.json")!!.readText()) as kotlinx.serialization.json.JsonObject
+        val m = Matcher(d.items)
+        val inv = HashMap<String, Int>(); val wishes = ArrayList<String>(); val unmatched = ArrayList<String>()
+        for (g in j["groups"] as kotlinx.serialization.json.JsonArray) {
+            g as kotlinx.serialization.json.JsonObject
+            val quest = (g["quest"] as kotlinx.serialization.json.JsonPrimitive).content
+            val goal = d.goals.firstOrNull { it.g == Groups.QUESTS && it.n.substringBefore(" (") == quest }
+            if (goal == null) { unmatched += quest; continue }
+            wishes += goal.id
+            val items = g["items"] as kotlinx.serialization.json.JsonObject
+            for ((name, v) in items) {
+                val id = m.match(null, name) ?: run { unmatched += name; null } ?: continue
+                val (need, owned) = (v as kotlinx.serialization.json.JsonArray).map { (it as kotlinx.serialization.json.JsonPrimitive).content.toInt() }
+                inv[id] = owned
+                assertEquals("$quest needs $name", need, goal.req[id])
+            }
+            assertEquals("$quest item count", items.size, goal.req.size)
+        }
+        assertEquals(listOf("Clean Hands", "Sizing Things Up", "Nothing Ventured", "Taking Stock", "Belly of the Beast", "A Prime Specimen", "Bait, Fetch, Blast",
+            "Bombing Run", "Combat Recon", "Nothing Gained", "Ruins and Reverberations", "Settled in Full", "Tracks of the Beast", "Wires Crossed"), unmatched)
+        assertEquals(7, wishes.size)
+        val s = AppState(inv = inv, goals = wishes.toSet(), wishOrder = wishes)
+        val shop = Wishlist.shopping(Wishlist.allocate(s, d))
+        assertEquals(2, shop.size)
+        assertEquals(16, shop.sumOf { it.missing })
+        // Wires: 3 + 5 + 3 + 4, none owned.
+        assertEquals(15, shop.first { d.byId[it.itemId]?.n == "Wires" }.missing)
+    }
 }
