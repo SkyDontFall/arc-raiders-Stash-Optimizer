@@ -1,6 +1,6 @@
 # Plan 2.5: fixes
 
-Status: item 1 done, released as v2.4.1 (2026-12-21); R chose to ship it right away. Living copy: https://claude.ai/artifact/M3j8Fhsed8vfqCTbS4Z7vd (private to R). This file is the repo copy.
+Status: DONE (2026-12-21). Item 1 released as v2.4.1; item 2 is repo-only (README, screenshots), so no version change or release. Living copy: https://claude.ai/artifact/M3j8Fhsed8vfqCTbS4Z7vd (private to R). This file is the repo copy.
 
 Weights: S = 1, M = 2, L = 3.
 
