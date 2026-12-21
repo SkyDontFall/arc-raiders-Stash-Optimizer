@@ -6,7 +6,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 - Release = bump `versionCode`/`versionName` (app/build.gradle.kts), signed APK -> `releases/StashOptimizer-X.Y.Z.apk`, notes -> `releases/notes/X.Y.Z.md` (user-facing "What's new"), README version line, push to main. `.github/workflows/release.yml` then publishes GitHub Release `vX.Y.Z` (APK + .sha256, install steps, checksum, signing cert, versionName check). Sessions here cannot call the Releases API (403), so the workflow is the route; rerun via Actions > Release > Run workflow.
 - UI/UX: design as an Apple UX/UI designer would (Human Interface Guidelines, adapted to Compose).
 - Signing: keystore never committed (`keystore.properties`, `*.jks` ignored). Key kept in project files `stash-optimizer/android/signing-key/`.
-- Plans are built in batches of 3 items with balanced work (S=1, M=2, L=3), batch table in the plan doc; next batch only after R says "next". Batches end with a signed preview APK; the final version gets the Release.
+- Plans are built in batches of 3 items with balanced work (S=1, M=2, L=3), batch table in the plan doc; next batch only after R says "next". Batches end with a real-account check (R's live data via the ARC Tracker connector -> core parsers, fixtures in core/src/test/resources, RealAccountTest) and a signed preview APK; the final version gets the Release.
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
 
 ## Status

@@ -32,7 +32,7 @@ R’s rule (2026-12-21): implement 3 items at a time, balanced so each batch is 
 | 3 | 6 Stash toolbar clipboard (S), 7 Station icons (M), 8 Auto-fill audit (L) | 6 | Fewer manual controls | Waiting for “next” |
 | 4 | 9 Wishlist (L), then build, sign and release 2.2.0 | 3 + release | Wishlist and release | Waiting for “next” |
 
-Why this order: batch 1 is the sync groundwork item 8 builds on; item 10’s collapsible headers reuse item 4’s InsetGroup; item 8 needs item 3’s Outpost layout. Each of batches 1 to 3 ends with tests passing, a commit to main and a signed preview APK (2.2.0 preview N) in the thread for R to try; it is not a GitHub Release. Batch 4 ships 2.2.0 with its Release.
+Why this order: batch 1 is the sync groundwork item 8 builds on; item 10’s collapsible headers reuse item 4’s InsetGroup; item 8 needs item 3’s Outpost layout. Each batch ends with a check against R’s real account (R, 2026-12-21): R’s live ARC Tracker data run through the app’s parsers, with a note of what matched and what could not be checked. Each of batches 1 to 3 also ends with tests passing, a commit to main and a signed preview APK (2.2.0 preview N) in the thread for R to try; it is not a GitHub Release. Batch 4 ships 2.2.0 with its Release.
 
 ## Sync fixes
 
