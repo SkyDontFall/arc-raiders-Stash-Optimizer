@@ -220,6 +220,22 @@ object Workshop {
         out.takeIf { it.isNotEmpty() }
     } catch (e: Exception) { null }
 
+    /** One module's level from /api/v2/user/hideout (e.g. "stash", which isn't a crafting station), or null. */
+    fun userModuleLevel(text: String, module: String): Int? = try {
+        val root = Json.parseToJsonElement(text)
+        val data = root.o()?.let { it["data"] ?: it["hideout"] ?: it["modules"] } ?: root
+        val inner = data.o()?.let { it["modules"] ?: it["hideout"] } ?: data
+        when (inner) {
+            is JsonArray -> inner.take(100).firstNotNullOfOrNull { e ->
+                val o = e.o() ?: return@firstNotNullOfOrNull null
+                val id = o.s("moduleId") ?: o.s("module_id") ?: o.s("id") ?: o["module"].o()?.s("id") ?: o.s("module")
+                if (id?.lowercase() == module) (o.n("currentLevel") ?: o.n("current_level") ?: o.n("level"))?.toInt() else null
+            }
+            is JsonObject -> inner[module]?.let { v -> ((v as? JsonPrimitive)?.doubleOrNull ?: v.o()?.let { it.n("currentLevel") ?: it.n("level") })?.toInt() }
+            else -> null
+        }?.takeIf { it in 0..StashSize.MAX_LEVEL }
+    } catch (e: Exception) { null }
+
     /** Turns workshop data into goals and stations with MetaForge item ids. */
     fun toGoals(w: WorkshopData, matcher: Matcher, drop: () -> Unit): Pair<List<Goal>, List<Station>> {
         fun map(req: Map<String, Int>): Map<String, Int> {

@@ -1,6 +1,6 @@
 # Stash Optimizer 2.2 plan
 
-Status: approved by R, building in batches; batches 1 and 2 done (2.2.0-preview2), batch 3 waits for R’s “next” (2026-12-21). Living copy: https://claude.ai/artifact/5CgDH9tembB5ytoUQHBGz7 (private to R). This file is the repo copy.
+Status: approved by R, building in batches; batches 1 to 3 done (2.2.0-preview3), batch 4 waits for R’s “next” (2026-12-21). Living copy: https://claude.ai/artifact/5CgDH9tembB5ytoUQHBGz7 (private to R). This file is the repo copy.
 
 ## Summary
 
@@ -29,7 +29,7 @@ R’s rule (2026-12-21): implement 3 items at a time, balanced so each batch is 
 | --- | --- | --- | --- | --- |
 | 1 | 1 Profile name and level (S), 2 Loadout gun, augment, shield (M), 3 Outpost furniture sync (L) | 6 | Sync parsing | Done (2.2.0-preview1) |
 | 2 | 4 Inset-group style (M), 5 Appearance Light/Dark/Automatic (M), 10 Collapsible sections (M) | 6 | Look and layout | Done (2.2.0-preview2) |
-| 3 | 6 Stash toolbar clipboard (S), 7 Station icons (M), 8 Auto-fill audit (L) | 6 | Fewer manual controls | Waiting for “next” |
+| 3 | 6 Stash toolbar clipboard (S), 7 Station icons (M), 8 Auto-fill audit (L) | 6 | Fewer manual controls | Done (2.2.0-preview3) |
 | 4 | 9 Wishlist (L), then build, sign and release 2.2.0 | 3 + release | Wishlist and release | Waiting for “next” |
 
 Why this order: batch 1 is the sync groundwork item 8 builds on; item 10’s collapsible headers reuse item 4’s InsetGroup; item 8 needs item 3’s Outpost layout. Each batch ends with a check against R’s real account (R, 2026-12-21): R’s live ARC Tracker data run through the app’s parsers, with a note of what matched and what could not be checked. Each of batches 1 to 3 also ends with tests passing, a commit to main and a signed preview APK (2.2.0 preview N) in the thread for R to try; it is not a GitHub Release. Batch 4 ships 2.2.0 with its Release.
@@ -111,9 +111,9 @@ The 2.1 glyphs are rough approximations: the Explosives one is a cartoon bomb, a
 | 2 | Workbench | Bench |
 | 3 | Gear Bench | Shield with a U |
 | 4 | Gunsmith | Gun with a gear |
-| 5 | Explosives Station | Hand on a detonator (to confirm) |
-| 6 | Utility Station | Crossed tools (to confirm) |
-| 7 | Refiner | Atom with orbits (to confirm) |
+| 5 | Explosives Station | Grenade with its lever (seen in the reference) |
+| 6 | Utility Station | Crossed tools |
+| 7 | Refiner | Atom with orbits |
 | 8 | Medical Lab | Plus in a rounded square |
 | 9 | Research Station | Microscope |
 

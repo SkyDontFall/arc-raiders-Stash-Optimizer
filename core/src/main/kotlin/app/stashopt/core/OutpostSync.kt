@@ -16,6 +16,8 @@ data class OutpostLayout(
     val pieces: Int,
     /** Items on display in furniture (decorations), counted by item. */
     val displayed: Int,
+    /** ARC Tracker item id to how many stand on display in the Outpost (shelves, cabinets, racks). */
+    val decorations: Map<String, Int> = emptyMap(),
 )
 
 /** Header numbers for the Outpost tab, kept from the last Outpost sync. */
@@ -55,6 +57,7 @@ object OutpostSync {
         val st = LinkedHashMap<String, Int>()
         val rooms = ArrayList<String>()
         var pieces = 0; var displayed = 0
+        val decos = LinkedHashMap<String, Int>()
         for (r in (layout["rooms"] as? JsonArray).orEmpty().take(20)) {
             val ro = r.o() ?: continue
             ro.s("roomId")?.let { rooms += it }
@@ -66,7 +69,11 @@ object OutpostSync {
                         pieces++
                         val g = "f_$id"
                         if (g in furnIds) furn[g] = (furn[g] ?: 0) + 1
-                        for (dct in (po["decorations"] as? JsonArray).orEmpty().take(200)) displayed += (dct.o()?.n("amount") ?: 1L).toInt().coerceIn(0, 10_000)
+                        for (dct in (po["decorations"] as? JsonArray).orEmpty().take(200)) {
+                            val n = (dct.o()?.n("amount") ?: 1L).toInt().coerceIn(0, 10_000)
+                            displayed += n
+                            dct.o()?.s("itemId")?.lowercase()?.let { decos[it] = (decos[it] ?: 0) + n }
+                        }
                     }
                     "station" -> {
                         val s = stationIds[id] ?: stationNames[Matcher.norm(id.replace('_', ' '))] ?: continue
@@ -81,8 +88,15 @@ object OutpostSync {
         if (rooms.isEmpty() && furn.isEmpty() && st.isEmpty()) null
         else OutpostLayout(furn.mapValues { it.value.coerceAtMost(50) }, st, rooms.distinct().take(10),
             root.n("worth") ?: root["worthParts"].o()?.n("total"), root.s("tier"),
-            root["stats"].o()?.n("furniture")?.toInt() ?: pieces, displayed)
+            root["stats"].o()?.n("furniture")?.toInt() ?: pieces, displayed, decos)
     } catch (e: Exception) { null }
+
+    /** Items on display, matched to game item ids: what the Outpost holds outside the stash. */
+    fun displayed(l: OutpostLayout, matcher: Matcher): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        for ((id, n) in l.decorations) matcher.match(id, null)?.let { out[it] = Limits.qty((out[it] ?: 0).toLong() + n) }
+        return out
+    }
 
     /** Outpost room goals (o_outpost_room_N) done for [rooms] installed, the base room counting as the first. */
     fun roomsDone(rooms: Int, goals: List<Goal>): Set<String> =

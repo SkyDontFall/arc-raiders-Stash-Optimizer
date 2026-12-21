@@ -220,6 +220,61 @@ object UserSync {
         return name to level
     }
 
+    /**
+     * Quests in progress: goal id to (objectives done, objectives total), from /user/quests?filter=incomplete.
+     * Reads counts (completedObjectives / totalObjectives and spellings) or an objectives array with done flags.
+     */
+    fun questProgress(body: String, goals: List<Goal>): Map<String, List<Int>> {
+        val quests = goals.filter { it.g == Groups.QUESTS }
+        val byId = quests.associateBy { it.id.removePrefix("q_") }
+        val byName = quests.associateBy { plain(it.n) }
+        val out = LinkedHashMap<String, List<Int>>()
+        for (o in objects(root(body))) {
+            val (id, name) = ids(o)
+            val g = id?.let { byId[slug(it)] } ?: name?.let { byName[plain(it)] } ?: continue
+            val arr = (o["objectives"] ?: o["steps"] ?: o["tasks"]) as? JsonArray
+            var done = o.num("completedObjectives", "completed_objectives", "objectivesCompleted", "objectives_completed", "completedSteps", "progress")?.toInt()
+            var total = o.num("totalObjectives", "total_objectives", "objectivesTotal", "objectives_total", "objectiveCount", "totalSteps", "total")?.toInt()
+            // "1/3 objectives", as ARC Tracker's own tools print it.
+            o.str("steps", "progress", "objectiveProgress")?.let { t -> Regex("""(\d+)\s*/\s*(\d+)""").find(t)?.let { m -> done = done ?: m.groupValues[1].toInt(); total = total ?: m.groupValues[2].toInt() } }
+            if (arr != null) {
+                total = total ?: arr.size
+                done = done ?: arr.count { (it as? JsonObject)?.flag(*DONE_KEYS) == true }
+            }
+            if (done != null && total != null && total in 1..50 && done in 0..total) out[g.id] = listOf(done, total)
+        }
+        return out
+    }
+
+    /**
+     * The website's /api/me/progress (if it answers the app's key): the game level and the Outpost
+     * designs researched (goal ids of research goals of kind "design"). Lenient; nulls when absent.
+     */
+    fun meProgress(body: String, goals: List<Goal>): Pair<Int?, Set<String>> {
+        val r = root(body) as? JsonObject ?: return null to emptySet()
+        val level = ((r["player"] as? JsonObject)?.num("level") ?: r.num("playerLevel", "level"))?.toInt()?.takeIf { it in 1..999 }
+        val designs = goals.filter { it.g == Groups.RESEARCH && it.k == "design" }
+        val byKey = designs.associateBy { plain(it.n) }
+        val out = HashSet<String>()
+        fun scan(e: JsonElement?, inDesigns: Boolean, depth: Int) {
+            if (e == null || depth > 5) return
+            when (e) {
+                is JsonArray -> e.take(500).forEach { scan(it, inDesigns, depth + 1) }
+                is JsonObject -> {
+                    if (inDesigns) {
+                        val (id, name) = ids(e)
+                        val done = e.flag(*DONE_KEYS) ?: true
+                        if (done) (name?.let { byKey[plain(it)] } ?: id?.let { byKey[plain(it.replace('_', ' ').replace('-', ' '))] })?.let { out += it.id }
+                    }
+                    for ((k, v) in e) if (v is JsonArray || v is JsonObject) scan(v, inDesigns || k.contains("design", true), depth + 1)
+                }
+                is JsonPrimitive -> if (inDesigns && e.isString) byKey[plain(e.content.replace('_', ' ').replace('-', ' '))]?.let { out += it.id }
+            }
+        }
+        scan(r, false, 0)
+        return level to out
+    }
+
     /** Outpost rooms installed, worked out from the Research Station level (one room per level). */
     fun outpostRoomsDone(researchLevel: Int, goals: List<Goal>): Set<String> =
         goals.filter { g -> g.g == Groups.OUTPOST && g.id.substringAfterLast('_').toIntOrNull()?.let { it <= researchLevel } == true }.map { it.id }.toSet()

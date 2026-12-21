@@ -56,7 +56,9 @@ fun StorageSection(vm: MainViewModel, d: GameData, s: AppState) {
             }
         }
 
-        SectionTitle("Stored in your outpost")
+        SectionTitle(if (s.outpostFrom.isNotEmpty()) "On display in your Outpost" else "Stored in your outpost")
+        if (s.outpostFrom.isNotEmpty()) Text("From ARC Tracker: what stands on your shelves, cabinets and racks. It isn't in your stash, so the plan doesn't use it.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (s.out.isEmpty()) Text("Nothing stored yet. When you tap \"I moved these\" on the plan, the items show up here.", style = MaterialTheme.typography.bodySmall)
         if (s.out.isNotEmpty()) InsetGroup(Modifier.padding(top = 8.dp)) {
             for ((id, q) in s.out) row {

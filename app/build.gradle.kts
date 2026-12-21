@@ -23,8 +23,8 @@ android {
         applicationId = "app.stashopt"
         minSdk = 26
         targetSdk = 36
-        versionCode = 11
-        versionName = "2.2.0-preview2"
+        versionCode = 12
+        versionName = "2.2.0-preview3"
     }
 
     signingConfigs {

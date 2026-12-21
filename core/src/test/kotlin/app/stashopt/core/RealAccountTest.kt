@@ -23,4 +23,24 @@ class RealAccountTest {
         assertEquals(4, l.sections["Quick use"]!!.size)
         assertEquals(mapOf("vita-spray" to 1), l.sections["Safe pocket"])
     }
+
+    private val progress = javaClass.getResource("/r-progress-2026-12-21.json")!!.readText()
+
+    /** R's workshop: every station level read, and the Stash module (level 12) for the stash size card. */
+    @Test fun workshopAndStashLevel() {
+        val modules = """{"data":""" + progress.substringAfter("\"modules\":").substringBefore(",\n\"player\"") + "}"
+        val lv = Workshop.parseUserHideout(modules, d.stations)!!
+        assertEquals(mapOf("equipment_bench" to 3, "explosives_bench" to 3, "med_station" to 3, "refiner" to 3, "research_station" to 4,
+            "scrappy" to 5, "utility_bench" to 3, "weapon_bench" to 4, "workbench" to 1).filterKeys { k -> d.stations.any { it.id == k } }, lv)
+        assertEquals(12, Workshop.userModuleLevel(modules, "stash"))
+    }
+
+    /** R's quests in progress: objective counts land on the app's quest goals that exist (those that need items). */
+    @Test fun questProgress() {
+        val p = UserSync.questProgress(progress, d.goals)
+        val questGoals = d.goals.filter { it.g == Groups.QUESTS }
+        for ((id, v) in p) { assertTrue(id in questGoals.map { it.id }); assertTrue(v[0] <= v[1]) }
+        println("Real account: ${p.size} of 9 quests in progress are item quests in the app: $p")
+        assertEquals(75, UserSync.meProgress(progress, d.goals).first)
+    }
 }

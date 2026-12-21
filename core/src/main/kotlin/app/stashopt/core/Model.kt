@@ -183,6 +183,12 @@ data class AppState(
     /** Where the Outpost last synced from: "me" (private, /api/me/outpost), "code" (public share) or "". */
     val outpostFrom: String = "",
     val outpostStats: OutpostStats? = null,
+    /** Station levels the last hideout sync read; a level that still matches shows as "from ARC Tracker". */
+    val benchSynced: Map<String, Int> = emptyMap(),
+    /** The Stash module's level from the last hideout sync (0 = unknown). */
+    val arcStashLevel: Int = 0,
+    /** Quests in progress: goal id to [objectives done, objectives total], from the last sync. */
+    val questProgress: Map<String, List<Int>> = emptyMap(),
 )
 
 enum class Kind(val label: String) {

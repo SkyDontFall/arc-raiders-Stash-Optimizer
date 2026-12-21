@@ -344,10 +344,12 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         if (d.stations.isEmpty()) return@withContext NO_STATIONS_NOTE
         val levels = Workshop.parseUserHideout(body, d.stations)
             ?: return@withContext "ARC Tracker's workshop answer couldn't be read, so your levels weren't changed. Try Update game data, then read your levels again."
+        val stashLevel = Workshop.userModuleLevel(body, "stash")
         updateProfile(profile, fromSync = true) { s ->
-            val doneIds = d.goals.filter { g -> g.st != null && g.lv in 1..(levels[g.st] ?: 0) }.map { it.id } +
-                UserSync.outpostRoomsDone(levels["research_station"] ?: 0, d.goals)
-            GoalStates.syncDone(s.copy(bench = s.bench + levels), doneIds)
+            // Rooms come from the Outpost layout once it syncs; until then, one room per Research Station level.
+            val rooms = if (s.outpostFrom.isEmpty()) UserSync.outpostRoomsDone(levels["research_station"] ?: 0, d.goals) else emptySet()
+            val doneIds = d.goals.filter { g -> g.st != null && g.lv in 1..(levels[g.st] ?: 0) }.map { it.id } + rooms
+            GoalStates.syncDone(s.copy(bench = s.bench + levels, benchSynced = levels, arcStashLevel = stashLevel ?: s.arcStashLevel), doneIds)
         }
         null
     }
@@ -379,11 +381,21 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         get("loadout", "Loadout")?.let { loadout = UserSync.loadout(it, m, _state.value.manualMatches) { id -> d.byId[id]?.t } }
         var player: Pair<String?, Int?> = null to null
         get("profile", "Profile")?.let { player = UserSync.profile(it) }
+        var progress: Map<String, List<Int>>? = null
+        get("quests", "Quests", mapOf("filter" to "incomplete"))?.let { progress = UserSync.questProgress(it, d.goals) }
+        // The website's /api/me/progress has the game level and researched designs; it may refuse the app's key.
+        try {
+            val me = arcTracker.fetchMe("progress", profile).also { raw["me/progress"] = it.take(6000) }
+            val (lvl, designs) = UserSync.meProgress(me, d.goals)
+            if (lvl != null) player = player.first to lvl
+            done += designs
+        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         updateProfile(profile, fromSync = true) { s ->
             GoalStates.syncDone(s, done).copy(
                 learned = learned ?: s.learned,
                 loadout = loadout?.sections ?: s.loadout, loadoutMods = loadout?.mods ?: s.loadoutMods,
                 player = player.first ?: s.player, playerLevel = player.second ?: s.playerLevel,
+                questProgress = progress ?: s.questProgress,
             )
         }
         val outpost = syncOutpost(profile)
@@ -423,7 +435,8 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         val l = layout ?: return@withContext OutpostResult(
             if (code == null) null else "ARC Tracker's Outpost answer couldn't be read, so furniture counts weren't changed.", raw, needsCode = code == null)
         updateProfile(profile, fromSync = true) { s ->
-            val withFurn = OutpostSync.owned(s, l.furniture)
+            val shown = OutpostSync.displayed(l, matcher ?: Matcher(d.items))
+            val withFurn = OutpostSync.owned(s, l.furniture).let { if (l.decorations.isNotEmpty()) it.copy(out = shown) else it }
             val bench = s.bench + l.stations.filter { (k, v) -> v > (s.bench[k] ?: -1) }
             val roomsDone = OutpostSync.roomsDone(l.rooms.size, d.goals)
             GoalStates.syncDone(withFurn.copy(bench = bench, outpostFrom = from,

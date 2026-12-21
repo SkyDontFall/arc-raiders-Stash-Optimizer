@@ -33,6 +33,7 @@ class OutpostSyncTest {
         assertEquals(mapOf("refiner" to 3, "weapon_bench" to 4), l.stations)
         assertEquals(listOf("base_room", "timeless_room", "chalet_room"), l.rooms)
         assertEquals(22062573L, l.worth); assertEquals("citadel", l.tier); assertEquals(5, l.pieces); assertEquals(2, l.displayed)
+        assertEquals(mapOf("potted_plant" to 2), l.decorations)
         assertEquals(setOf("o_outpost_room_2", "o_outpost_room_3"), OutpostSync.roomsDone(l.rooms.size, goals))
     }
 

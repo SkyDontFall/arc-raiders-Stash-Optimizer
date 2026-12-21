@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -46,8 +47,14 @@ fun StashScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: (String) -> U
                 SegmentedButton(mapView, { mapView = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Map") }
             }
             if (!mapView) IconButton({ sorting = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort") }
-            IconButton({ adding = true }) { Icon(Icons.Filled.Add, "Add an item") }
-            IconButton({ go("load") }) { Icon(Icons.Filled.ContentPaste, "Paste a list or review a sync") }
+            Box {
+                var menu by remember { mutableStateOf(false) }
+                IconButton({ menu = true }) { Icon(Icons.Filled.Add, "Add") }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("Add an item") }, { menu = false; adding = true }, leadingIcon = { Icon(Icons.Filled.Search, null) })
+                    DropdownMenuItem({ Text("Paste a list") }, { menu = false; go("load") }, leadingIcon = { Icon(Icons.Filled.ContentPaste, null) })
+                }
+            }
         }
         PullToRefreshBox(isRefreshing = busy != null, onRefresh = { vm.refreshAll() }, modifier = Modifier.weight(1f)) {
             when {
@@ -95,6 +102,7 @@ private fun StashList(vm: MainViewModel, d: GameData, s: AppState, c: Computed?,
                 for (cat in present) FilterChip(cat in only, { only = if (cat in only) only - cat else only + cat }, { Text(cat.label) },
                     leadingIcon = { Box(Modifier.size(8.dp).clip(CircleShape).background(CategoryColors.getValue(cat))) })
             }
+            SyncedLine(vm, d, s, Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
             Text("${sort.label} · ${fmt(total)} slots", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
             StashSummary(d, s, Modifier.padding(horizontal = 20.dp, vertical = 2.dp))
@@ -234,6 +242,45 @@ private fun AddItemSheet(vm: MainViewModel, d: GameData, onDismiss: () -> Unit) 
                         colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                         modifier = Modifier.clickable { vm.addItem(it.id); q = "" },
                     )
+                }
+            }
+        }
+    }
+}
+
+/** "Synced 12 min ago · 5 changes": tap to see what the last pull to refresh changed. */
+@Composable
+private fun SyncedLine(vm: MainViewModel, d: GameData, s: AppState, modifier: Modifier = Modifier) {
+    if (s.lastSync <= 0) return
+    val changes by vm.syncChanges.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    val n = changes?.size
+    Row(modifier.heightIn(min = 32.dp).let { if (n != null) it.clickable { open = true } else it }, verticalAlignment = Alignment.CenterVertically) {
+        Text(syncedAgo(s.lastSync) + when (n) { null -> ""; 0 -> " · no changes"; 1 -> " · 1 change"; else -> " · $n changes" },
+            style = MaterialTheme.typography.labelMedium, color = if (n != null && n > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        if (n != null && n > 0) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+    val ch = changes
+    if (open && ch != null) ModalBottomSheet(onDismissRequest = { open = false }, containerColor = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            Text("Last sync", style = MaterialTheme.typography.titleLarge)
+            Text("What ARC Tracker changed in your stash ${syncedAgo(s.lastSync).removePrefix("Synced ")}.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ch.isEmpty()) Text("Nothing changed.", Modifier.padding(vertical = 16.dp))
+            else InsetSurface(Modifier.padding(top = 10.dp)) {
+                LazyColumn(Modifier.heightIn(max = 520.dp)) {
+                    val rows = ch.entries.sortedByDescending { kotlin.math.abs(it.value.second - it.value.first) }
+                    items(rows.size, key = { rows[it].key }) { i ->
+                        val (id, ba) = rows[i]
+                        if (i > 0) HorizontalDivider(Modifier.padding(start = 64.dp), thickness = 0.5.dp, color = LocalLook.current.hairline)
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ItemIcon(d.byId[id], id, 36.dp)
+                            Text(d.byId[id]?.n ?: id, Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                            val diff = ba.second - ba.first
+                            Text("${fmt(ba.first)} → ${fmt(ba.second)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text((if (diff > 0) "  +" else "  ") + fmt(diff), style = MaterialTheme.typography.labelLarge, color = if (diff > 0) Good else Warn)
+                        }
+                    }
                 }
             }
         }

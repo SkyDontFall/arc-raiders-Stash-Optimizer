@@ -66,4 +66,18 @@ class UserSyncTest {
         assertEquals("f_sturdy_shelf", g.id); assertEquals("sturdy-shelf", g.item); assertEquals(mapOf("sheet-metal" to 25), g.req)
         assertEquals("Design: Research Station level 2, 1000 points", g.pre)
     }
+
+    @Test fun questProgressAndMeProgress() {
+        val body = """{"data":[{"id":"doctors_orders","objectives":[{"completed":true},{"completed":false},{"completed":true}]},{"name":"Clearer Skies","completedObjectives":2,"totalObjectives":7}]}"""
+        assertEquals(mapOf("q_doctors-orders" to listOf(2, 3), "q_clearer-skies" to listOf(2, 7)), UserSync.questProgress(body, goals))
+        val dg = goals + Goal("r_ornate-stash", Groups.RESEARCH, "Ornate Stash", req, k = "design", lv = 2)
+        val (lvl, designs) = UserSync.meProgress("""{"data":{"player":{"level":75},"research":{"designs":["ornate_stash"]}}}""", dg)
+        assertEquals(75, lvl); assertEquals(setOf("r_ornate-stash"), designs)
+        assertEquals(null to emptySet<String>(), UserSync.meProgress("<html>", dg))
+    }
+
+    @Test fun stashModuleLevel() {
+        assertEquals(12, Workshop.userModuleLevel("""{"data":[{"moduleId":"stash","currentLevel":12},{"moduleId":"workbench","currentLevel":3}]}""", "stash"))
+        assertEquals(null, Workshop.userModuleLevel("""{"data":[]}""", "stash"))
+    }
 }

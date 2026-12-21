@@ -114,8 +114,18 @@ private fun StationCard(vm: MainViewModel, d: GameData, s: AppState, st: Station
                 }
                 if (st.max > 0) {
                     var open by remember { mutableStateOf(false) }
+                    val fromArc = level != null && s.benchSynced[st.id] == level
                     Box {
-                        OutlinedButton({ open = true }) { Text(levelText(level)) }
+                        // A synced level reads as plain text; tapping it still lets you set your own.
+                        if (fromArc) TextButton({ open = true }) {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(levelText(level), color = MaterialTheme.colorScheme.onSurface)
+                                Text("from ARC Tracker", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        } else Column(horizontalAlignment = Alignment.End) {
+                            OutlinedButton({ open = true }) { Text(levelText(level)) }
+                            if (s.benchSynced.containsKey(st.id)) Text("set by you", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         DropdownMenu(open, { open = false }) {
                             DropdownMenuItem({ Text("Don't know") }, { vm.setStationLevel(st.id, null); open = false })
                             DropdownMenuItem({ Text("Not built") }, { vm.setStationLevel(st.id, 0); open = false })
@@ -296,6 +306,7 @@ fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: Stri
                     Text(goal.n, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
                     val sub = listOfNotNull(
                         if (st == GoalState.DONE) (if (synced) "${doneWord(goal)} · from ARC Tracker" else doneWord(goal)) else if (goal.req.isNotEmpty()) "Have $have of ${goal.req.size}" else null,
+                        s.questProgress[goal.id]?.takeIf { st != GoalState.DONE }?.let { (a, b) -> "$a/$b objectives" },
                         extra, goal.pre?.takeIf { goal.g != Groups.RESEARCH && goal.g != Groups.FURNITURE },
                     ).joinToString(" · ")
                     if (sub.isNotEmpty()) Text(sub, style = MaterialTheme.typography.bodySmall,

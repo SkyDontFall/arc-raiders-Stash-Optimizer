@@ -18,7 +18,7 @@ import java.util.Date
 fun stashSizeSource(s: AppState): String {
     val day = if (s.slotsAt > 0) ", " + DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(s.slotsAt)) else ""
     return when (s.slotsFrom) {
-        StashSize.FROM_ARC -> "From ARC Tracker$day"
+        StashSize.FROM_ARC -> (if (s.arcStashLevel > 0) "Stash level ${s.arcStashLevel} · " else "") + "From ARC Tracker$day"
         StashSize.FROM_YOU -> "Set by you$day. The next ARC Tracker sync that reports a size replaces it."
         else -> if (s.slots == Limits.DEFAULT_SLOTS) "Not set yet: the app is guessing ${Limits.DEFAULT_SLOTS}. Sync with ARC Tracker or pick yours below." else "Set before the app kept track of where it came from."
     }
@@ -42,7 +42,7 @@ fun StashSizeCard(vm: MainViewModel, s: AppState) {
             }
             Text(stashSizeSource(s), style = MaterialTheme.typography.bodySmall,
                 color = if (s.slotsFrom == StashSize.FROM_ARC) Good else MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!open) { TextButton({ open = true }, contentPadding = PaddingValues(0.dp)) { Text("Size looks wrong?") }; return@Column }
+            if (!open) { TextButton({ open = true }, contentPadding = PaddingValues(0.dp)) { Text("Edit") }; return@Column }
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             Text("Work it out", fontWeight = FontWeight.SemiBold)
             Text("Your stash starts at 64 slots. Each expansion level adds 24, up to level 12. Each Expedition you complete adds 12, and so does each Stash Expansion bought from Ermal.", style = MaterialTheme.typography.bodySmall)

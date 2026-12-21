@@ -126,8 +126,12 @@ private fun FurnitureRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal) {
             }
             if (designNeeded && !own && rs < g.lv) Icon(Icons.Filled.Lock, "Design needs Research Station level ${g.lv}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
+        // Synced from the Outpost: the count is read-only until the row is opened (Edit).
+        val synced = s.outpostFrom.isNotEmpty()
         Row(Modifier.padding(start = 56.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (!own) FilterChip(false, { vm.setOwned(g.id, true) }, { Text("Own it") })
+            if (synced && !open) Text(if (own) "Own ×${s.ownedQty[g.id] ?: 1}" else "Not owned", style = MaterialTheme.typography.labelLarge,
+                color = if (own) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+            else if (!own) FilterChip(false, { vm.setOwned(g.id, true) }, { Text("Own it") })
             else OwnedStepper(s.ownedQty[g.id] ?: 1) { n -> vm.setOwnedQty(g.id, n) }
             FilterChip(want, { vm.setGoalState(g.id, if (want) GoalState.NONE else GoalState.SAVING) }, { Text("Want to craft") }, enabled = !own)
         }

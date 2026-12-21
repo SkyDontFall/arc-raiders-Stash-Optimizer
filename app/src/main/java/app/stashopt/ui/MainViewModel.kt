@@ -527,8 +527,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         outpostNote.value = r.outpostNote
         outpostNeedsCode.value = r.outpostNeedsCode
         progressNote.value = if (r.missingScopes.isEmpty()) null
-            else "To fill in ${r.missingScopes.joinToString(", ") { it.lowercase() }} automatically, make a new ARC Tracker API key with those ticked too."
+            else "To fill in ${r.missingScopes.distinct().joinToString(", ") { it.lowercase() }} automatically, make a new ARC Tracker API key with those ticked too."
     }
+
+    /** What the last pull-to-refresh changed in the stash: item id to (count before, count after). Shown from the "Synced" line. */
+    val syncChanges = MutableStateFlow<Map<String, Pair<Int, Int>>?>(null)
 
     /** Pull to refresh: stash straight in (no review), then workshop and progress. */
     fun refreshAll() = viewModelScope.launch {
@@ -537,7 +540,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             val r = repo.fetchStash()
             lastStashRaw = r.raw
+            val before = state.value.inv
             repo.applyRows(r.rows, true, r.capacity, fromSync = true, used = r.used, extras = r.extras)
+            val after = state.value.inv
+            syncChanges.value = (before.keys + after.keys).mapNotNull { id -> val a = before[id] ?: 0; val b = after[id] ?: 0; if (a != b) id to (a to b) else null }.toMap()
             hideoutNote.value = repo.syncHideout()
             syncProgressNow()
             say("Synced with ARC Tracker")
