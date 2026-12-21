@@ -6,6 +6,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 - Release = bump `versionCode`/`versionName` (app/build.gradle.kts), signed APK -> `releases/StashOptimizer-X.Y.Z.apk`, notes -> `releases/notes/X.Y.Z.md` (user-facing "What's new"), README version line, push to main. `.github/workflows/release.yml` then publishes GitHub Release `vX.Y.Z` (APK + .sha256, install steps, checksum, signing cert, versionName check). Sessions here cannot call the Releases API (403), so the workflow is the route; rerun via Actions > Release > Run workflow.
 - UI/UX: design as an Apple UX/UI designer would (Human Interface Guidelines, adapted to Compose).
 - Signing: keystore never committed (`keystore.properties`, `*.jks` ignored). Key kept in project files `stash-optimizer/android/signing-key/`.
+- Privacy: the repo is public. No keys, emails, real usernames or account data in files or commits. Test fixtures from live accounts get anonymized first (username `TestRaider`, join date `2026-01-01`). Commit as the GitHub noreply address. History was scrubbed on 2026-12-21 (email, ARC Tracker username, Windows user path); a pre-scrub bundle is in project files `stash-optimizer/backups/`.
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
 
 ## Status
