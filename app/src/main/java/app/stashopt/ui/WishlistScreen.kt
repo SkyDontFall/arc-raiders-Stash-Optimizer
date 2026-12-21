@@ -45,7 +45,7 @@ fun arcTrackerItemUrl(item: GameItem?, id: String): String {
 @Composable
 fun WishlistTab(vm: MainViewModel, d: GameData, s: AppState) {
     val sx = rememberSections()
-    val progress = remember(d, s.inv, s.keep, s.goals, s.done, s.wishOrder, s.itemWishes) { Wishlist.allocate(s, d) }
+    val progress = remember(d, s.inv, s.overflow, s.keep, s.goals, s.done, s.wishOrder, s.itemWishes) { Wishlist.allocate(s, d) }
     val (ready, saving) = progress.partition { it.ready }
     val shop = remember(progress) { Wishlist.shopping(progress) }
     val doneNow = remember(s.wishDone, s.done) { Wishlist.recentDone(s, System.currentTimeMillis()) }
@@ -154,12 +154,15 @@ private fun SwipeWish(vm: MainViewModel, p: Wishlist.Progress, ready: Boolean, c
     }) { content() }
 }
 
-/** The wish's icon inside its progress ring. */
+/** The wish's icon inside its progress ring; [waiting] (2.4) = with overflow, drawn lighter after the solid part. */
 @Composable
-fun WishIcon(d: GameData, w: Wishlist.Wish, fraction: Float, size: Dp = 48.dp) {
+fun WishIcon(d: GameData, w: Wishlist.Wish, fraction: Float, size: Dp = 48.dp, waiting: Float = fraction) {
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(progress = { fraction }, Modifier.fillMaxSize(), strokeWidth = 3.dp,
-            color = if (fraction >= 1f) Good else MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+        val solid = if (fraction >= 1f) Good else MaterialTheme.colorScheme.primary
+        if (waiting > fraction) CircularProgressIndicator(progress = { waiting }, Modifier.fillMaxSize(), strokeWidth = 3.dp,
+            color = solid.copy(alpha = 0.35f), trackColor = MaterialTheme.colorScheme.surfaceContainerHighest)
+        CircularProgressIndicator(progress = { fraction }, Modifier.fillMaxSize(), strokeWidth = 3.dp, color = solid,
+            trackColor = if (waiting > fraction) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHighest)
         val inner = size - 12.dp
         val g = w.goal; val it = w.item
         when {
@@ -173,8 +176,10 @@ fun wishTitle(p: Wishlist.Progress) = p.wish.name + if (p.wish.item != null) " \
 
 fun wishSubtitle(d: GameData, p: Wishlist.Progress): String = when {
     p.ready -> listOfNotNull("Ready", p.wish.goal?.pre).joinToString(" · ")
+    p.waitingOnly -> listOfNotNull("Waiting on overflow", p.wish.goal?.pre).joinToString(" · ")
     else -> listOfNotNull(
         "Needs ${fmt(p.short)} more",
+        p.waiting.values.sum().takeIf { it > 0 }?.let { "${fmt(it)} in overflow" },
         p.sharedWith.entries.firstOrNull()?.let { (id, who) -> "${d.byId[id]?.n ?: id} goes to ${who.first()} first" },
         p.wish.goal?.pre,
     ).joinToString(" · ")
@@ -186,7 +191,7 @@ private fun WishRow(d: GameData, p: Wishlist.Progress, s: AppState, lifted: Bool
     Column(Modifier.fillMaxWidth().background(if (lifted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.background)
         .clickable { expanded = !expanded }.padding(vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            WishIcon(d, p.wish, p.fraction)
+            WishIcon(d, p.wish, p.fraction, waiting = p.withWaiting)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(wishTitle(p), style = MaterialTheme.typography.bodyLarge, maxLines = 2)
                 Text(wishSubtitle(d, p), style = MaterialTheme.typography.bodySmall, maxLines = 2,
@@ -200,6 +205,11 @@ private fun WishRow(d: GameData, p: Wishlist.Progress, s: AppState, lifted: Bool
                 Text(if (p.ready) "Uses" else "Still to find", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 60.dp, top = 6.dp))
                 Box(Modifier.padding(start = 60.dp, top = 4.dp)) { TileRow(d, show, width = 44.dp, showNames = false) }
+            }
+            if (p.waiting.isNotEmpty()) {
+                Text("In overflow, usable once it reaches your stash", style = MaterialTheme.typography.labelMedium, color = Warn,
+                    modifier = Modifier.padding(start = 60.dp, top = 6.dp))
+                Box(Modifier.padding(start = 60.dp, top = 4.dp)) { TileRow(d, p.waiting, width = 44.dp, showNames = false) }
             }
             p.wish.goal?.x?.forEach { x -> Text("• $x", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 60.dp)) }
             TextButton(onEdit, Modifier.padding(start = 48.dp)) { Text(if (p.wish.item != null) "Change how many" else "Details") }
@@ -215,7 +225,7 @@ private fun LazyListScope.shopping(sx: Sections, d: GameData, s: AppState, shop:
             ItemIcon(it, line.itemId, 40.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(it?.n ?: line.itemId, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                Text("${fmt(line.missing)} short · for " + line.forWishes.distinct().joinToString(", "), style = MaterialTheme.typography.bodySmall,
+                Text("${fmt(line.missing)} short" + (if (line.waiting > 0) " · ${fmt(line.waiting)} in overflow" else "") + " · for " + line.forWishes.distinct().joinToString(", "), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
                 Wishlist.lootHint(it)?.let { h -> Text(h, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1) }
             }
@@ -315,7 +325,7 @@ private fun GoalWishSheet(vm: MainViewModel, d: GameData, s: AppState, g: Goal, 
 /** Today: the top three wishes with their rings, and a way into the whole list. */
 @Composable
 fun WishlistCard(d: GameData, s: AppState, modifier: Modifier = Modifier, open: () -> Unit) {
-    val progress = remember(d, s.inv, s.keep, s.goals, s.done, s.wishOrder, s.itemWishes) { Wishlist.allocate(s, d) }
+    val progress = remember(d, s.inv, s.overflow, s.keep, s.goals, s.done, s.wishOrder, s.itemWishes) { Wishlist.allocate(s, d) }
     if (progress.isEmpty()) return
     val ready = progress.count { it.ready }
     AppCard(modifier.clickable(onClick = open)) {
@@ -330,10 +340,10 @@ fun WishlistCard(d: GameData, s: AppState, modifier: Modifier = Modifier, open: 
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.primary)
             }
             for (p in progress.take(3)) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                WishIcon(d, p.wish, p.fraction, 40.dp)
+                WishIcon(d, p.wish, p.fraction, 40.dp, waiting = p.withWaiting)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(wishTitle(p), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                    Text(if (p.ready) "Ready to build" else "Needs ${fmt(p.short)} more", style = MaterialTheme.typography.bodySmall,
+                    Text(if (p.ready) "Ready to build" else if (p.waitingOnly) "Waiting on overflow" else "Needs ${fmt(p.short)} more", style = MaterialTheme.typography.bodySmall,
                         color = if (p.ready) Good else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
             }

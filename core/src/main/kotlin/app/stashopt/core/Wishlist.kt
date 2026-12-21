@@ -33,15 +33,22 @@ object Wishlist {
         val missing: Map<String, Int>,
         /** Item id to the wishes above this one that take some of the same item. */
         val sharedWith: Map<String, List<String>>,
+        /** Item id to how many the stash overflow would cover (2.4): not usable yet, so never counts as ready. */
+        val waiting: Map<String, Int> = emptyMap(),
     ) {
         val need get() = wish.req.values.sum()
         val have get() = got.values.sum()
         val fraction: Float get() = if (need <= 0) 1f else (have.toFloat() / need).coerceIn(0f, 1f)
-        val ready get() = missing.isEmpty()
+        /** [fraction] plus what overflow would add, for the lighter part of the ring. */
+        val withWaiting: Float get() = if (need <= 0) 1f else ((have + waiting.values.sum()).toFloat() / need).coerceIn(0f, 1f)
+        val ready get() = missing.isEmpty() && waiting.isEmpty()
+        /** Nothing left to find, but some of it is still in overflow. */
+        val waitingOnly get() = missing.isEmpty() && waiting.isNotEmpty()
         val short get() = missing.values.sum()
     }
 
-    data class ShopLine(val itemId: String, val missing: Int, val forWishes: List<String>)
+    /** [missing] is what is still to find after the stash and overflow; [waiting] is what overflow covers. */
+    data class ShopLine(val itemId: String, val missing: Int, val forWishes: List<String>, val waiting: Int = 0)
 
     fun key(itemId: String) = ITEM + itemId
     fun isItem(key: String) = key.startsWith(ITEM)
@@ -78,25 +85,32 @@ object Wishlist {
         }
     }
 
-    /** Hands the stash (less keep amounts) to the wishes from the top down. */
+    /**
+     * Hands the stash (less keep amounts) to the wishes from the top down, then the overflow the same
+     * way for what is still short (waiting, not usable yet: see [Overflow]).
+     */
     fun allocate(s: AppState, d: GameData): List<Progress> {
         val avail = HashMap<String, Int>()
         for ((id, q) in s.inv) if (q > 0) avail[id] = (q - (s.keep[id] ?: 0)).coerceAtLeast(0)
+        val over = HashMap<String, Int>()
+        for ((id, q) in s.overflow) if (q > 0) over[id] = q
         val takers = HashMap<String, MutableList<String>>()
         return wishes(s, d).map { w ->
             val got = LinkedHashMap<String, Int>(); val miss = LinkedHashMap<String, Int>(); val shared = LinkedHashMap<String, List<String>>()
+            val wait = LinkedHashMap<String, Int>()
             for ((id, need) in w.req) {
                 if (need <= 0) continue
                 val a = avail[id] ?: 0
                 val take = minOf(a, need)
                 if (take > 0) { got[id] = take; avail[id] = a - take }
-                if (need > take) {
-                    miss[id] = need - take
-                    takers[id]?.let { shared[id] = it.toList() }
-                }
+                val o = over[id] ?: 0
+                val pend = minOf(o, need - take)
+                if (pend > 0) { wait[id] = pend; over[id] = o - pend }
+                if (need > take + pend) miss[id] = need - take - pend
+                if (need > take) takers[id]?.let { shared[id] = it.toList() }
                 takers.getOrPut(id) { mutableListOf() } += w.name
             }
-            Progress(w, got, miss, shared)
+            Progress(w, got, miss, shared, wait)
         }
     }
 
@@ -110,8 +124,10 @@ object Wishlist {
                 who.getOrPut(id) { mutableListOf() } += p.wish.name
             }
         }
+        val wait = HashMap<String, Int>()
+        for (p in progress) for ((id, w) in p.waiting) if (id in first) wait.merge(id, w, Int::plus)
         return first.keys.sortedWith(compareBy<String>({ first[it] }, { -(total[it] ?: 0) }))
-            .map { ShopLine(it, total[it] ?: 0, who[it] ?: emptyList()) }
+            .map { ShopLine(it, total[it] ?: 0, who[it] ?: emptyList(), wait[it] ?: 0) }
     }
 
     /** Names of the wishes that need this item, for "Kept for ..." on an item. */

@@ -31,8 +31,11 @@ data class RefreshStatus(
 )
 
 /** One row of the check-before-saving list. */
-/** What a stash sync brings besides items: perk research goals done, and stacks in overflow. */
-data class SyncExtras(val perks: Set<String>, val overflow: Int?)
+/**
+ * What a stash sync brings besides items: perk research goals done, stacks in overflow, and the
+ * overflow items matched to MetaForge ids (null when ARC Tracker sent no overflow list).
+ */
+data class SyncExtras(val perks: Set<String>, val overflow: Int?, val overflowItems: Map<String, Int>? = null)
 
 data class ReviewRow(val key: String, val label: String, val qty: Int, val matched: String?)
 
@@ -300,9 +303,9 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     suspend fun applyRows(rows: List<ReviewRow>, replace: Boolean, capacity: Int?, fromSync: Boolean, used: Int? = null, extras: SyncExtras? = null) =
         update(fromSync = fromSync) { s -> withRows(s, rows, replace, capacity, fromSync, used).let { if (extras != null) withExtras(it, extras) else it } }
 
-    /** Perks researched (marked done with the sync badge) and the overflow count, from the stash sync. */
+    /** Perks researched (marked done with the sync badge), the overflow count and overflow items, from the stash sync. */
     private fun withExtras(s: AppState, e: SyncExtras): AppState =
-        GoalStates.syncDone(s, e.perks).copy(arcOverflow = e.overflow ?: 0)
+        GoalStates.syncDone(s, e.perks).copy(arcOverflow = e.overflow ?: 0, overflow = e.overflowItems ?: emptyMap())
 
     /**
      * The stash with the rows put in. A sync sets the stash size when ARC Tracker reports one, and
@@ -328,8 +331,12 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         val r = arcTracker.fetchStash(profile)
         val d = _data.value
         val split = if (d != null && r.overflowEntries != null) ArcTrackerParser.splitOverflow(r.overflowEntries, d) else null
-        val perks = (d?.let { ArcTrackerParser.perkGoals(r.research, it) } ?: emptySet()) + split?.first.orEmpty()
-        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage, r.used, SyncExtras(perks, r.overflow ?: split?.second))
+        val perks = (d?.let { ArcTrackerParser.perkGoals(r.research, it) } ?: emptySet()) + split?.perks.orEmpty()
+        // Real overflow items (2.4): matched like stash rows, kept apart from the stash (read-only, waiting).
+        val over = split?.real?.let { real ->
+            HashMap<String, Int>().also { m -> for (row in reviewRows(real.map { (it.id to it.name) to it.qty })) row.matched?.let { id -> m[id] = Limits.qty((m[id] ?: 0).toLong() + row.qty) } }
+        }
+        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage, r.used, SyncExtras(perks, r.overflow ?: split?.real?.size, over))
     }
 
     /**

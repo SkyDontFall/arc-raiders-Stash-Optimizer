@@ -166,12 +166,12 @@ private fun StationCard(vm: MainViewModel, d: GameData, s: AppState, st: Station
 private fun UpgradeRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal, isNext: Boolean) {
     val on = g.id in s.goals
     val done = g.id in s.done
-    val have = g.req.count { (id, q) -> (s.inv[id] ?: 0) >= q }
+    val c = Overflow.count(s, g.req); val have = c.have
     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text((if (isNext) "Next: " else "") + "Level ${g.lv}", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             if (done) Text("Built", color = Good, style = MaterialTheme.typography.labelLarge)
-            else Text("You have $have of ${g.req.size}", style = MaterialTheme.typography.labelMedium, color = if (have == g.req.size) Good else MaterialTheme.colorScheme.onSurfaceVariant)
+            else Text("You have $have of ${g.req.size}" + waitingNote(c), style = MaterialTheme.typography.labelMedium, color = if (have == g.req.size) Good else MaterialTheme.colorScheme.onSurfaceVariant)
         }
         g.pre?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn) }
         Box(Modifier.padding(top = 4.dp)) { TileRow(d, g.req, width = 48.dp, showNames = false) }
@@ -288,7 +288,7 @@ fun GoalIcon(d: GameData, g: Goal, size: androidx.compose.ui.unit.Dp = 40.dp) {
 fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: String? = null) {
     val st = GoalStates.of(s, goal.id)
     val synced = goal.id in s.syncedDone
-    val have = goal.req.count { (id, q) -> (s.inv[id] ?: 0) >= q }
+    val c = Overflow.count(s, goal.req); val have = c.have
     var expanded by remember { mutableStateOf(false) }
     val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
         if (v == SwipeToDismissBoxValue.EndToStart) vm.setGoalState(goal.id, if (st == GoalState.DONE) GoalState.NONE else GoalState.DONE)
@@ -306,7 +306,7 @@ fun GoalRow(vm: MainViewModel, d: GameData, s: AppState, goal: Goal, extra: Stri
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text(goal.n, style = MaterialTheme.typography.bodyLarge, maxLines = 2)
                     val sub = listOfNotNull(
-                        if (st == GoalState.DONE) (if (synced) "${doneWord(goal)} · from ARC Tracker" else doneWord(goal)) else if (goal.req.isNotEmpty()) "Have $have of ${goal.req.size}" else null,
+                        if (st == GoalState.DONE) (if (synced) "${doneWord(goal)} · from ARC Tracker" else doneWord(goal)) else if (goal.req.isNotEmpty()) "Have $have of ${goal.req.size}" + waitingNote(c) else null,
                         s.questProgress[goal.id]?.takeIf { st != GoalState.DONE }?.let { (a, b) -> "$a/$b objectives" },
                         extra, goal.pre?.takeIf { goal.g != Groups.RESEARCH && goal.g != Groups.FURNITURE },
                     ).joinToString(" · ")
@@ -370,13 +370,15 @@ private fun LazyListScope.materials(sx: Sections, d: GameData, s: AppState, res:
     val list = res.entries.sortedBy { d.byId[it.key]?.n ?: it.key }
     section(sx, "goals.materials", "Materials you need to keep", list, itemKey = { "r_" + it.key }) { (id, need) ->
         val have = s.inv[id] ?: 0
+        val x = Overflow.split(s, id, need)
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ItemIcon(d.byId[id], id, 32.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(d.byId[id]?.n ?: id, style = MaterialTheme.typography.bodyMedium)
-                Text("Need ${fmt(need)} · have ${fmt(have)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Need ${fmt(need)} · have ${fmt(have)}" + (if (x.waiting > 0) " · ${fmt(x.waiting)} in overflow" else ""), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text(if (have >= need) "Enough" else "${fmt(need - have)} short", style = MaterialTheme.typography.labelLarge, color = if (have >= need) Good else Warn)
+            Text(when { x.enough -> "Enough"; x.waitingOnly -> "Waiting on overflow"; else -> "${fmt(x.short)} short" }, style = MaterialTheme.typography.labelLarge,
+                color = if (x.enough) Good else Warn)
         }
     }
     if (sx.open("goals.materials")) item(key = "materials_note") {
@@ -384,3 +386,6 @@ private fun LazyListScope.materials(sx: Sections, d: GameData, s: AppState, res:
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
     }
 }
+
+/** " · N more in overflow" when overflow would cover N more of a goal's items (2.4), else "". */
+private fun waitingNote(c: Overflow.Count) = if (c.waiting > 0) " · ${c.waiting} more in overflow" else ""

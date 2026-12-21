@@ -194,6 +194,9 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
             val keptFor = remember(s.goals, s.itemWishes, s.wishOrder) { Wishlist.keptFor(s, d, id) }
             if (keptFor.isNotEmpty()) Text("Kept for " + keptFor.take(3).joinToString(", ") + if (keptFor.size > 3) " and ${keptFor.size - 3} more" else "",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+            (s.overflow[id] ?: 0).takeIf { it > 0 }?.let { o ->
+                Text("+${fmt(o)} in overflow, usable once the game moves it into your stash", style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 6.dp))
+            }
             val wished = s.itemWishes[id] ?: 0
             InsetGroup(Modifier.padding(top = 12.dp)) {
                 row { InsetRow(if (wished > 0) "On your Wishlist" else "Add to Wishlist", icon = if (wished > 0) Icons.Filled.Star else Icons.Filled.StarBorder,

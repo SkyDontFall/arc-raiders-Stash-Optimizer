@@ -2,29 +2,90 @@ package app.stashopt.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.stashopt.core.AppState
 import app.stashopt.core.GameData
+import app.stashopt.core.StashCategory
 import app.stashopt.core.UserSync
+import app.stashopt.core.Wishlist
 
-/** Stash value and overflow, like ARC Tracker's stash header. Value = game value of every item counted. */
+/**
+ * Stash value and overflow, like ARC Tracker's stash header. Value = game value of every item counted
+ * (overflow left out). "N stacks in overflow" opens the read-only Overflow sheet (2.4).
+ */
 @Composable
 fun StashSummary(d: GameData, s: AppState, modifier: Modifier = Modifier) {
     val value = remember(s.inv, d) { s.inv.entries.sumOf { (id, q) -> (d.byId[id]?.v ?: 0L) * q } }
-    val parts = listOfNotNull(
-        "Value ${fmt(value)}",
-        s.arcOverflow.takeIf { it > 0 }?.let { "$it stack${if (it == 1) "" else "s"} in overflow" },
-    )
-    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
-        color = if (s.arcOverflow > 0) Warn else MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+    val stacks = maxOf(s.arcOverflow, s.overflow.size)
+    var open by remember { mutableStateOf(false) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text("Value ${fmt(value)}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (stacks > 0) {
+            Text(" · ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(Modifier.clip(RoundedCornerShape(6.dp)).clickable { open = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("$stacks stack${if (stacks == 1) "" else "s"} in overflow", style = MaterialTheme.typography.labelMedium, color = Warn)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Show overflow", Modifier.size(16.dp), tint = Warn)
+            }
+        }
+    }
+    if (open) OverflowSheet(d, s) { open = false }
+}
+
+/**
+ * What sits in the game's stash overflow (2.4). Read-only: the player can't use these until the game
+ * moves them into the stash, so there are no actions here, only what each item would go to.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun OverflowSheet(d: GameData, s: AppState, onDismiss: () -> Unit) {
+    val items = remember(s.overflow, d) { s.overflow.entries.sortedWith(compareBy({ StashCategory.of(d.byId[it.key]).ordinal }, { d.byId[it.key]?.n ?: it.key })) }
+    val progress = remember(s, d) { Wishlist.allocate(s, d) }
+    val unmatched = (s.arcOverflow - s.overflow.size).coerceAtLeast(0)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        LazyColumn(Modifier.padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    Text("Overflow", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    Icon(Icons.Filled.Lock, "Read-only", Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("Items the game is holding until they fit in your stash. Your plans count them as waiting, never as ready.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 4.dp))
+            }
+            item {
+                InsetGroup(Modifier.padding(top = 12.dp), footer = buildString {
+                    append("Read from the game at your last sync. You can't change these here.")
+                    if (unmatched > 0) append(" $unmatched more stack${if (unmatched == 1) "" else "s"} couldn't be matched to an item.")
+                }) {
+                    if (items.isEmpty()) row { InsetRow("No items to show", subtitle = "The app couldn't match what ARC Tracker listed.") }
+                    for ((id, q) in items) row(IconInset + 8.dp) {
+                        val goesTo = progress.filter { (it.waiting[id] ?: 0) > 0 }.map { it.wish.name }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            ItemIcon(d.byId[id], id, 32.dp)
+                            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                                Text(d.byId[id]?.n ?: id, style = MaterialTheme.typography.bodyLarge)
+                                Text(if (goesTo.isEmpty()) "Not needed by your Wishlist" else "Waiting for " + goesTo.take(2).joinToString(", ") + if (goesTo.size > 2) " and ${goesTo.size - 2} more" else "",
+                                    style = MaterialTheme.typography.bodySmall, color = if (goesTo.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary, maxLines = 2)
+                            }
+                            Text("\u00d7" + fmt(q), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** Section names saved before 2.2 used raw keys (quick_use); 2.2 saves game names. */

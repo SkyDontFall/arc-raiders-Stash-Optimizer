@@ -3,6 +3,8 @@ package app.stashopt.core
 import kotlinx.serialization.json.*
 
 data class StashEntry(val id: String?, val name: String?, val type: String?, val qty: Int)
+/** ARC Tracker's overflow list split up: perk goals it shows as researched, and real items (one stack each). */
+data class OverflowSplit(val perks: Set<String>, val real: List<StashEntry>)
 /** [used] is how many slots ARC Tracker says are in use (its own count), when it says. */
 data class StashPage(
     val entries: List<StashEntry>, val capacity: Int?, val hasMore: Boolean, val skippedResearch: Int, val used: Int? = null,
@@ -25,17 +27,18 @@ object ArcTrackerParser {
 
     /**
      * ARC Tracker's overflow list mixes researched perks (no slot, live check 2026-12-21: all 15 were
-     * perks) with real items. Returns the perk goals it marks researched and how many real stacks are left.
+     * perks) with real items. Returns the perk goals it marks researched and the real items (2.4: kept,
+     * not just counted; each entry is one stack). Real overflow items are read-only: see [Overflow].
      */
-    fun splitOverflow(entries: List<StashEntry>, d: GameData): Pair<Set<String>, Int> {
-        val perks = HashSet<String>(); var real = 0
+    fun splitOverflow(entries: List<StashEntry>, d: GameData): OverflowSplit {
+        val perks = HashSet<String>(); val real = ArrayList<StashEntry>()
         for (e in entries) {
             val g = e.id?.let { perkGoals(listOf(it), d) }.orEmpty()
             if (g.isNotEmpty()) perks += g
             else if (e.type.equals("Research", ignoreCase = true)) Unit
-            else real++
+            else real += e
         }
-        return perks to real
+        return OverflowSplit(perks, real)
     }
 
     private fun JsonObject.str(vararg ks: String): String? = ks.firstNotNullOfOrNull { k -> (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content }

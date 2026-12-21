@@ -53,7 +53,7 @@ val HELP = mapOf(
         "Category chips" to "Show only some categories. Tap a header to fold its group.",
         "Row" to "Tap an item to change how many you have or how many to keep.",
         "Sync and paste" to "Pull down to sync from ARC Tracker, or paste a list from the toolbar.",
-        "Value" to "What your stash is worth, and how many stacks are in overflow, as ARC Tracker counts them.",
+        "Value" to "What your stash is worth, and how many stacks are in overflow, as ARC Tracker counts them. Tap overflow to see what is waiting.",
         "Loadout" to "What you're taking into a raid, from ARC Tracker. It isn't in your stash.",
     ), listOf("Slot", "Stack size", "Keep at least")),
     "map" to ScreenHelp("map", "Stash map", "Each tile is one slot; marked tiles change with the plan.", listOf(

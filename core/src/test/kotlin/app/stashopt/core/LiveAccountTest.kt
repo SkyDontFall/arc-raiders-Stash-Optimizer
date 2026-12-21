@@ -28,9 +28,9 @@ class LiveAccountTest {
         // Since 2.3 they mark their perk goals researched and leave no real overflow.
         assertNull(pages.first().overflow)
         val (perks, real) = ArcTrackerParser.splitOverflow(pages.first().overflowEntries!!, d)
-        println("OVERFLOW perks=${perks.size} real=$real")
+        println("OVERFLOW perks=${perks.size} real=${real.size}")
         assertEquals(15, perks.size)
-        assertEquals(0, real)
+        assertEquals(0, real.size)
         assertEquals(emptyList<String>(), unmatched)
     }
 

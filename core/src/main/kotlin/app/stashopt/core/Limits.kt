@@ -82,6 +82,7 @@ object StateSanitizer {
             ownedQty = s.ownedQty.filter { (k, v) -> Limits.validId(k) && k in s.owned && v in 2..50 }.entries.take(500).associate { it.key to it.value },
             loadout = s.loadout.entries.take(12).associate { (k, v) -> k.take(40) to v.filter { (id, q) -> Limits.validId(id) && q > 0 }.entries.take(60).associate { it.key to it.value.coerceAtMost(Limits.MAX_QTY) } },
             arcOverflow = s.arcOverflow.coerceIn(0, Limits.MAX_SLOTS),
+            overflow = qmap(s.overflow),
             loadoutMods = s.loadoutMods.entries.filter { Limits.validId(it.key) }.take(12).associate { (k, v) -> k to v.filter { (id, q) -> Limits.validId(id) && q > 0 }.entries.take(12).associate { it.key to it.value.coerceAtMost(Limits.MAX_QTY) } },
             furnSynced = s.furnSynced.filter { (k, v) -> Limits.validId(k) && v in 0..50 }.entries.take(500).associate { it.key to it.value },
             outpostCode = OutpostSync.code(s.outpostCode) ?: "",
