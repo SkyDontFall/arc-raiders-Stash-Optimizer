@@ -45,6 +45,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     private fun stateFileFor(id: String): AtomicFile = AtomicFile(File(ctx.filesDir, Profiles.stateFile(id)))
     private var stateFile: AtomicFile = stateFileFor(_profiles.value.active)
     private val dataFile = AtomicFile(File(ctx.filesDir, "gamedata.json"))
+    private val questsFile = AtomicFile(File(ctx.filesDir, "arctracker-quests.json"))
     private val lock = Mutex()
     private val refreshLock = Mutex()
     private val prefs = ctx.getSharedPreferences("gamedata", Context.MODE_PRIVATE)
@@ -95,7 +96,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         if (loaded) return@withLock
         withContext(Dispatchers.IO) {
             val choice = DataChoice.choose(readCachedData(), readBundledData())
-            val d = withFurniture(choice.data)
+            val d = withQuests(withFurniture(choice.data), bundledQuests())
             if (choice.note != null) {
                 // The saved copy is old or incomplete: remove it so it can't come back.
                 try { dataFile.delete() } catch (_: Exception) { }
@@ -212,6 +213,30 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     private fun withFurniture(d: GameData): GameData = if (d.goals.any { it.g == Groups.FURNITURE }) d else try {
         GameDataBuilder.validate(d.copy(goals = d.goals + Workshop.furnitureGoals(bundledWorkshop(), Matcher(d.items))))
     } catch (e: Exception) { d }
+
+    /**
+     * Quest hand-ins come from ARC Tracker (2.3): it lists every quest, MetaForge's list is stale.
+     * Quests ARC Tracker knows replace MetaForge's; MetaForge-only quests stay.
+     */
+    private fun withQuests(d: GameData, quests: List<ArcQuests.Quest>): GameData = if (quests.isEmpty()) d else try {
+        GameDataBuilder.validate(ArcQuests.apply(d, quests))
+    } catch (e: Exception) { d }
+
+    /** The last quest list a refresh downloaded, else the copy bundled with the app. */
+    private fun bundledQuests(): List<ArcQuests.Quest> = try {
+        questsFile.takeIf { it.baseFile.exists() }?.let { ArcQuests.parse(String(it.readFully(), Charsets.UTF_8)) }.orEmpty()
+    } catch (e: Exception) { emptyList() }.ifEmpty {
+        try {
+            ArcQuests.parse(ctx.assets.open("arctracker-quests.json").use { it.readBytes().toString(Charsets.UTF_8) })
+        } catch (e: Exception) { emptyList() }
+    }
+
+    private fun saveQuests(q: List<ArcQuests.Quest>) {
+        val out = try { questsFile.startWrite() } catch (e: Exception) { return }
+        try {
+            out.write(ArcQuests.trim(q, java.time.Instant.now().toString()).toByteArray(Charsets.UTF_8)); questsFile.finishWrite(out)
+        } catch (e: Exception) { questsFile.failWrite(out) }
+    }
 
     private fun setData(d: GameData) { _data.value = d; matcher = Matcher(d.items) }
 
@@ -499,9 +524,13 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         val hideout = try { Workshop.parseHideout(arcTracker.fetchPublic("hideout")) } catch (e: Exception) { null }
         val projects = try { Workshop.parseProjects(arcTracker.fetchPublic("projects")) } catch (e: Exception) { null }
         val workshop = Workshop.merge(bundledWorkshop(), hideout, projects, System.currentTimeMillis())
+        progress("Downloading quest hand-ins from ARC Tracker…")
+        val liveQuests = try { ArcQuests.parse(arcTracker.fetchPublic("quests")) } catch (e: Exception) { emptyList() }
+        val arcQuests = liveQuests.ifEmpty { bundledQuests() }
         val oldHealth = _data.value?.let { DataHealth.of(it) }
         progress("Checking the data…")
-        val (d, rep) = GameDataBuilder.build(items, quests, bundledCommunity(), System.currentTimeMillis(), workshop)
+        val (built, rep) = GameDataBuilder.build(items, quests, bundledCommunity(), System.currentTimeMillis(), workshop)
+        val d = withQuests(built, arcQuests)
         val old = _data.value
         if (d.items.isEmpty() || (old != null && d.items.size < old.items.size * 0.8)) {
             return@withContext RefreshResult.Kept("The new data had far fewer items than before (${d.items.size} vs ${old?.items?.size}), so the app kept the data it had.")
@@ -514,6 +543,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         try {
             out.write(GameDataBuilder.encode(validated).toByteArray(Charsets.UTF_8)); dataFile.finishWrite(out)
         } catch (e: Exception) { dataFile.failWrite(out); throw e }
+        if (liveQuests.isNotEmpty()) saveQuests(liveQuests)
         lock.withLock { setData(validated); _state.value = StateSanitizer.clean(_state.value, validated) }
         progress("Fetching pictures for new items…")
         try { fetchMissingIcons(items, validated) } catch (_: Exception) { }

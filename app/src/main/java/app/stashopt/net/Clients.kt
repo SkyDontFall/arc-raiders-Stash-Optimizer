@@ -139,7 +139,7 @@ class ArcTrackerClient(private val vault: KeyVault) {
 
     /** GET /api/<path> (hideout or projects). Returns the body. */
     fun fetchPublic(path: String): String {
-        require(path == "hideout" || path == "projects")
+        require(path == "hideout" || path == "projects" || path == "quests")
         val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/$path").build()
         return publicClient.newCall(Request.Builder().url(u).get().build()).execute().use { r ->
             if (!r.isSuccessful) throw Http.failure(r)
