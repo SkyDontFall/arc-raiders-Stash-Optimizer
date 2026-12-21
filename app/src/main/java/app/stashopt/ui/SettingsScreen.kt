@@ -5,6 +5,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +19,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.FileUpload
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,7 +60,7 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
         AppearanceSection()
         SuggestionsSection(vm)
         HelpSection(openKeys = openHelp)
-        SectionTitle("ARC Tracker")
+        GroupHeader("ARC Tracker")
         val profiles by vm.profiles.collectAsStateWithLifecycle()
         if (profiles.many) Text("Showing the keys for ${profiles.activeProfile.name}. The app key is shared; each account has its own API key.", style = MaterialTheme.typography.bodySmall)
         ArcStatusCard(vm, onFix = fix)
@@ -64,32 +73,25 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
         KeyCard(vm, KeyKind.ARC_USER, "Made on arctracker.io: Settings → Developer access → Create API key, with only Stash ticked. Starts arc_u1_.", keys[KeyKind.ARC_USER], null)
         AccountsSection(vm)
 
-        SectionTitle("MetaForge (optional)")
+        GroupHeader("MetaForge (optional)")
         KeyCard(vm, KeyKind.METAFORGE, "Optional: metaforge.app → your profile page. Only raises the request limit.", keys[KeyKind.METAFORGE], tests[KeyKind.METAFORGE])
 
-        SectionTitle("Game data")
+        GroupHeader("Game data")
         GameDataStatusCard(vm)
         MetaForgeCredit()
 
         UsedCountGap(vm)
 
-        SectionTitle("Background sync")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Sync my stash from ARC Tracker every 6 hours", Modifier.weight(1f))
-            Switch(s.bgSync, { vm.setBgSync(it, s.bgUnmetered) })
+        InsetGroup(header = "Background sync", footer = "Background sync replaces the stash list with what ARC Tracker has, leaving out items it can't match." +
+            (if (profiles.many) " It syncs every account that has an API key." else "")) {
+            row { InsetRow("Sync every 6 hours", subtitle = "Your stash from ARC Tracker", trailing = { Switch(s.bgSync, { vm.setBgSync(it, s.bgUnmetered) }) }, onClick = { vm.setBgSync(!s.bgSync, s.bgUnmetered) }) }
+            row { InsetRow("Only on Wi-Fi", subtitle = "Unmetered networks", trailing = { Switch(s.bgUnmetered, { vm.setBgSync(s.bgSync, it) }, enabled = s.bgSync) },
+                onClick = if (s.bgSync) ({ vm.setBgSync(s.bgSync, !s.bgUnmetered) }) else null) }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Only on Wi-Fi (unmetered networks)", Modifier.weight(1f))
-            Switch(s.bgUnmetered, { vm.setBgSync(s.bgSync, it) }, enabled = s.bgSync)
-        }
-        Text("Background sync replaces the stash list with what ARC Tracker has, leaving out items it can't match." +
-            (if (profiles.many) " It syncs every account that has an API key." else ""), style = MaterialTheme.typography.bodySmall)
 
-        SectionTitle("Backup")
-        Text("Saves every account's stash, goals, furniture and choices to a file you pick. Keys are never included.", style = MaterialTheme.typography.bodySmall)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-            Button({ exportLauncher.launch("stash-optimizer-backup.json") }) { Text("Back up") }
-            OutlinedButton({ importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("Restore") }
+        InsetGroup(header = "Backup", footer = "Saves every account's stash, goals, furniture and choices to a file you pick. Keys are never included.") {
+            row { InsetRow("Back up", icon = androidx.compose.material.icons.Icons.Filled.FileUpload, onClick = { exportLauncher.launch("stash-optimizer-backup.json") }) }
+            row(IconInset) { InsetRow("Restore from a file", icon = androidx.compose.material.icons.Icons.Filled.FileDownload, onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) }
         }
         if (BuildConfig.DEBUG) TextButton(openDebug, Modifier.padding(top = 16.dp)) { Text("Debug: raw responses") }
         Text("Version ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp))
@@ -176,46 +178,80 @@ private fun UsedCountGap(vm: MainViewModel) {
     }
 }
 
-/** Settings → Appearance: the theme, applied at once, with Follow system pairing a light and a dark theme. */
+/**
+ * Settings → Appearance. Folded, one row shows the theme in use. Open: a Light | Dark | Automatic
+ * segmented control; Light or Dark show that mode's theme swatches; Automatic shows a Day theme and
+ * a Night theme row, each opening a sheet of swatches, and says which one is showing now.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppearanceSection() {
     val prefs = UiPrefs.get(androidx.compose.ui.platform.LocalContext.current)
     val a by prefs.appearance.collectAsState()
-    SectionTitle("Appearance")
-    AppCard {
-        Column(Modifier.padding(vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Follow system")
-                    Text("Light theme by day, dark theme at night", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val (open, toggle) = rememberSectionOpen("settings.appearance", default = false)
+    val now = currentTheme(a)
+    val night = isNight(a)
+    var picking by remember { mutableStateOf<Boolean?>(null) } // true = night theme sheet, false = day theme sheet
+    val turn by androidx.compose.animation.core.animateFloatAsState(if (open) 180f else 0f, label = "appearance")
+    InsetGroup(header = "Appearance", footer = if (open && a.mode == UiPrefs.Mode.AUTO) "Showing the ${if (night) "night" else "day"} theme now, ${now.label}, because your phone is in ${if (night) "dark" else "light"} mode." else null) {
+        row {
+            InsetRow("Theme", subtitle = if (a.mode == UiPrefs.Mode.AUTO) "Automatic · ${a.lightTheme.label} by day, ${a.darkTheme.label} at night" else "${a.mode.label} · ${now.label}",
+                trailing = { Icon(androidx.compose.material.icons.Icons.Filled.ExpandMore, if (open) "Hide themes" else "Show themes", Modifier.rotate(turn), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                onClick = toggle)
+        }
+        if (open) {
+            row {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    UiPrefs.Mode.entries.forEachIndexed { i, m ->
+                        SegmentedButton(a.mode == m, { prefs.setAppearance(a.copy(mode = m)) }, SegmentedButtonDefaults.itemShape(i, UiPrefs.Mode.entries.size), icon = {}) { Text(m.label) }
+                    }
                 }
-                Switch(a.followSystem, { prefs.setAppearance(a.copy(followSystem = it)) })
             }
-            HorizontalDivider(color = LocalLook.current.hairline)
-            if (!a.followSystem) for (t in AppTheme.entries) ThemeRow(t, t == a.theme) { prefs.setAppearance(a.copy(theme = t)) }
-            else {
-                Text("Light", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
-                for (t in AppTheme.lightOnes) ThemeRow(t, t == a.lightTheme) { prefs.setAppearance(a.copy(lightTheme = t)) }
-                Text("Dark", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 16.dp, top = 8.dp))
-                for (t in AppTheme.darkOnes) ThemeRow(t, t == a.darkTheme) { prefs.setAppearance(a.copy(darkTheme = t)) }
+            when (a.mode) {
+                UiPrefs.Mode.LIGHT -> row { SwatchRow(themesFor(night = false), a.lightTheme, night = false) { prefs.setAppearance(a.copy(lightTheme = it)) } }
+                UiPrefs.Mode.DARK -> row { SwatchRow(themesFor(night = true), a.darkTheme, night = true) { prefs.setAppearance(a.copy(darkTheme = it)) } }
+                UiPrefs.Mode.AUTO -> {
+                    row { InsetRow("Day theme", value = a.lightTheme.label, chevron = true, onClick = { picking = false }) }
+                    row { InsetRow("Night theme", value = a.darkTheme.label, chevron = true, onClick = { picking = true }) }
+                }
+            }
+        }
+    }
+    picking?.let { forNight ->
+        ModalBottomSheet(onDismissRequest = { picking = null }) {
+            Column(Modifier.padding(bottom = 24.dp)) {
+                Text(if (forNight) "Night theme" else "Day theme", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp))
+                Text(if (forNight) "Used when your phone is in dark mode." else "Used when your phone is in light mode.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+                SwatchRow(themesFor(forNight), if (forNight) a.darkTheme else a.lightTheme, forNight) {
+                    prefs.setAppearance(if (forNight) a.copy(darkTheme = it) else a.copy(lightTheme = it)); picking = null
+                }
             }
         }
     }
 }
 
+/** A mode's themes, Material You once, and only on Android 12 and later. */
+private fun themesFor(night: Boolean): List<AppTheme> = (if (night) AppTheme.darkOnes else AppTheme.lightOnes).filter { it != AppTheme.MATERIAL_YOU || hasMaterialYou }
+
+/** Round theme swatches with names under them; the chosen one has a ring. Scrolls sideways. */
 @Composable
-private fun ThemeRow(t: AppTheme, chosen: Boolean, pick: () -> Unit) {
-    val sc = schemeFor(t)
-    Row(Modifier.fillMaxWidth().clickable(onClick = pick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape).background(sc.background)
-            .border(1.dp, LocalLook.current.hairline, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(14.dp).clip(androidx.compose.foundation.shape.CircleShape).background(sc.primary))
+private fun SwatchRow(themes: List<AppTheme>, chosen: AppTheme, night: Boolean, pick: (AppTheme) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (t in themes) {
+            val sc = if (t == AppTheme.MATERIAL_YOU && hasMaterialYou) (if (night) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) else schemeFor(t)
+            val sel = t == chosen
+            Column(Modifier.width(72.dp).clip(MaterialTheme.shapes.small).clickable { pick(t) }.padding(vertical = 4.dp)
+                .semantics { selected = sel; contentDescription = t.label + ", " + t.note }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(52.dp).border(2.dp, if (sel) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, CircleShape).padding(4.dp)
+                    .clip(CircleShape).background(sc.background).border(0.5.dp, LocalLook.current.hairline, CircleShape), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(16.dp).clip(CircleShape).background(sc.primary))
+                }
+                Text(t.label, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    color = if (sel) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            }
         }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(t.label)
-            Text(t.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        RadioButton(chosen, pick)
     }
 }
 
@@ -226,12 +262,9 @@ private fun SuggestionsSection(vm: MainViewModel) {
     val s by vm.state.collectAsStateWithLifecycle()
     val d = data ?: return
     var open by remember { mutableStateOf<String?>(null) }
-    SectionTitle("Suggestions")
-    AppCard {
-        Column {
-            ListItem(headlineContent = { Text("Hidden steps") }, trailingContent = { Text("${s.never.size}") }, modifier = Modifier.clickable { open = HIDDEN })
-            ListItem(headlineContent = { Text("Always kept") }, trailingContent = { Text("${s.keep.count { it.value > 0 }}") }, modifier = Modifier.clickable { open = KEPT })
-        }
+    InsetGroup(header = "Suggestions", footer = "Steps you hid and items you always keep. Open one to bring them back.") {
+        row { InsetRow("Hidden steps", value = "${s.never.size}", chevron = true, onClick = { open = HIDDEN }) }
+        row { InsetRow("Always kept", value = "${s.keep.count { it.value > 0 }}", chevron = true, onClick = { open = KEPT }) }
     }
     open?.let { SuggestionSheet(vm, d, s, it) { open = null } }
 }
@@ -240,14 +273,9 @@ private fun SuggestionsSection(vm: MainViewModel) {
 @Composable
 private fun HelpSection(openKeys: () -> Unit) {
     val prefs = UiPrefs.get(androidx.compose.ui.platform.LocalContext.current)
-    SectionTitle("Help")
-    AppCard {
-        Column {
-            ListItem(headlineContent = { Text("Replay the intro") }, modifier = Modifier.clickable { prefs.replayIntro() })
-            ListItem(headlineContent = { Text("Show the screen tips again") }, modifier = Modifier.clickable { prefs.resetTips() })
-            ListItem(headlineContent = { Text("Where do I find my ARC Tracker keys?") }, modifier = Modifier.clickable(onClick = openKeys))
-        }
+    InsetGroup(header = "Help", footer = "Every screen has an (i) button at the top with what each part does.") {
+        row { InsetRow("Replay the intro", onClick = { prefs.replayIntro() }) }
+        row { InsetRow("Show the screen tips again", onClick = { prefs.resetTips() }) }
+        row { InsetRow("Where do I find my ARC Tracker keys?", chevron = true, onClick = openKeys) }
     }
-    Text("Every screen has an (i) button at the top with what each part does.", style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
 }

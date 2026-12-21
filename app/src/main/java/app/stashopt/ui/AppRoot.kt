@@ -195,19 +195,17 @@ private fun AvatarSheet(vm: MainViewModel, onDismiss: () -> Unit, openSettings: 
     val profiles by vm.profiles.collectAsStateWithLifecycle()
     var accounts by remember { mutableStateOf(false) }
     if (accounts) { ProfileSheet(vm) { accounts = false; onDismiss() }; return }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             Text(profiles.activeProfile.name, style = MaterialTheme.typography.titleLarge)
             Text(listOfNotNull(shownLevel(s)?.let { "Level $it" }, s.player.takeIf { it.isNotBlank() && !it.equals(profiles.activeProfile.name, true) }?.let { "@$it" },
                 syncedAgo(s.lastSync)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            ListItem(headlineContent = { Text("Accounts") }, supportingContent = { Text(if (profiles.many) "${profiles.profiles.size} accounts" else "Add another game account") },
-                leadingContent = { Icon(Icons.Filled.People, null) }, modifier = Modifier.clickable { accounts = true })
-            ListItem(headlineContent = { Text("Settings") }, leadingContent = { Icon(Icons.Filled.Settings, null) }, modifier = Modifier.clickable(onClick = openSettings))
-            ListItem(headlineContent = { Text("About this screen") }, leadingContent = { Icon(Icons.AutoMirrored.Filled.HelpOutline, null) }, modifier = Modifier.clickable(onClick = openHelp))
-            Text("Undo: tap Undo on the message after a change, or shake the phone.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, start = 16.dp))
+            InsetGroup(Modifier.padding(top = 8.dp), footer = "Undo: tap Undo on the message after a change, or shake the phone.") {
+                row { InsetRow("Accounts", subtitle = if (profiles.many) "${profiles.profiles.size} accounts" else "Add another game account", icon = Icons.Filled.People, chevron = true, onClick = { accounts = true }) }
+                row(IconInset) { InsetRow("Settings", icon = Icons.Filled.Settings, chevron = true, onClick = openSettings) }
+                row(IconInset) { InsetRow("About this screen", icon = Icons.AutoMirrored.Filled.HelpOutline, chevron = true, onClick = openHelp) }
+            }
         }
     }
 }

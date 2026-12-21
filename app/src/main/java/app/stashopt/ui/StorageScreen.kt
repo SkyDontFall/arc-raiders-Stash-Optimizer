@@ -45,24 +45,24 @@ fun StorageSection(vm: MainViewModel, d: GameData, s: AppState) {
             OutlinedButton({ editing = Furniture("c" + System.currentTimeMillis(), "", 4, setOf(Accepts.TRINKETS)) }) { Text("Add your own") }
         }
         if (s.furn.isEmpty()) Text("No furniture added yet.", Modifier.padding(vertical = 8.dp))
-        for (f in s.furn) ListItem(
-            headlineContent = { Text(f.name) },
-            supportingContent = { Text("${f.slots} slots · takes ${acceptsLabel(f.accepts)}") },
-            trailingContent = {
-                Row {
-                    IconButton({ editing = f }) { Icon(Icons.Filled.Edit, "Edit ${f.name}") }
-                    IconButton({ vm.removeFurniture(f.uid) }) { Icon(Icons.Filled.Delete, "Remove ${f.name}") }
-                }
-            },
-        )
+        if (s.furn.isNotEmpty()) InsetGroup(Modifier.padding(top = 8.dp)) {
+            for (f in s.furn) row {
+                InsetRow(f.name, subtitle = "${f.slots} slots · takes ${acceptsLabel(f.accepts)}", trailing = {
+                    Row {
+                        IconButton({ editing = f }) { Icon(Icons.Filled.Edit, "Edit ${f.name}") }
+                        IconButton({ vm.removeFurniture(f.uid) }) { Icon(Icons.Filled.Delete, "Remove ${f.name}") }
+                    }
+                })
+            }
+        }
 
         SectionTitle("Stored in your outpost")
         if (s.out.isEmpty()) Text("Nothing stored yet. When you tap \"I moved these\" on the plan, the items show up here.", style = MaterialTheme.typography.bodySmall)
-        for ((id, q) in s.out) ListItem(
-            headlineContent = { Text(d.byId[id]?.n ?: id, fontWeight = FontWeight.SemiBold) },
-            supportingContent = { Text("${fmt(q)} stored") },
-            trailingContent = { TextButton({ vm.unstore(id) }) { Text("Back to stash") } },
-        )
+        if (s.out.isNotEmpty()) InsetGroup(Modifier.padding(top = 8.dp)) {
+            for ((id, q) in s.out) row {
+                InsetRow(d.byId[id]?.n ?: id, subtitle = "${fmt(q)} stored", trailing = { TextButton({ vm.unstore(id) }) { Text("Back to stash") } })
+            }
+        }
     }
 
     if (pickCatalog) AlertDialog(
@@ -73,7 +73,7 @@ fun StorageSection(vm: MainViewModel, d: GameData, s: AppState) {
                 for (f in FurnitureCatalog.pieces) ListItem(
                     headlineContent = { Text(f.name) },
                     supportingContent = { Text("${f.slots} slots · ${acceptsLabel(f.accepts)}") },
-                    modifier = Modifier.padding(0.dp).let { m -> m },
+                    colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                     trailingContent = { TextButton({ vm.saveFurniture(f.copy(uid = f.uid + "_" + System.currentTimeMillis())); pickCatalog = false }) { Text("Add") } },
                 )
             }

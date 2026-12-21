@@ -75,22 +75,32 @@ fun schemeFor(t: AppTheme): ColorScheme = when (t) {
     )
 }
 
+/** Whether the dark side is showing now: Dark mode, or Automatic at night. */
+@Composable
+fun isNight(p: UiPrefs.Appearance): Boolean = when (p.mode) {
+    UiPrefs.Mode.LIGHT -> false; UiPrefs.Mode.DARK -> true; UiPrefs.Mode.AUTO -> isSystemInDarkTheme()
+}
+
 /** Which theme is showing now, from the saved choice and the system's dark mode. */
 @Composable
-fun currentTheme(p: UiPrefs.Appearance): AppTheme =
-    if (p.followSystem) (if (isSystemInDarkTheme()) p.darkTheme else p.lightTheme) else p.theme
+fun currentTheme(p: UiPrefs.Appearance): AppTheme = if (isNight(p)) p.darkTheme else p.lightTheme
+
+/** Material You needs Android 12. */
+val hasMaterialYou get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 @Composable
 fun StashTheme(content: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val prefs by UiPrefs.get(ctx).appearance.collectAsState()
     val t = currentTheme(prefs)
-    val scheme = if (t == AppTheme.MATERIAL_YOU && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
-        (if (isSystemInDarkTheme()) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) else schemeFor(t)
+    val night = isNight(prefs)
+    val scheme = if (t == AppTheme.MATERIAL_YOU && hasMaterialYou)
+        (if (night) dynamicDarkColorScheme(ctx) else dynamicLightColorScheme(ctx)) else schemeFor(t)
     val look = when (t) {
         AppTheme.OLED -> Look(Color(0x33FFFFFF), true, Color(0xFF15181E))
         AppTheme.HIGH_CONTRAST -> Look(Color(0xCCFFFFFF), true, Color(0xFF15181E))
         AppTheme.LIGHT -> Look(Color(0x1F000000), false, Color(0xFF2A2D33))
+        AppTheme.MATERIAL_YOU -> if (night) Look(Color(0x1FFFFFFF), false, Color(0xFF15181E)) else Look(Color(0x1F000000), false, Color(0xFF2A2D33))
         else -> Look(Color(0x1FFFFFFF), false, Color(0xFF15181E))
     }
     val hc = t == AppTheme.HIGH_CONTRAST

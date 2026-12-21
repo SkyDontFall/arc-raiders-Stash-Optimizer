@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,19 +49,18 @@ internal fun ProfileSheet(vm: MainViewModel, onDismiss: () -> Unit) {
     val list by vm.profileSummaries.collectAsStateWithLifecycle()
     val profiles by vm.profiles.collectAsStateWithLifecycle()
     var adding by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             Text("Accounts", style = MaterialTheme.typography.titleLarge)
             Text("Each account has its own stash, goals and API key. Game data is shared.", style = MaterialTheme.typography.bodySmall)
             val rows = list.ifEmpty { profiles.profiles.map { ProfileSummary(it.id, it.name, 0, 0, 0, it.id == profiles.active) } }
-            for (p in rows) ListItem(
-                headlineContent = { Text(p.name, fontWeight = if (p.active) FontWeight.Bold else FontWeight.Normal) },
-                supportingContent = { Text(if (p.slots > 0) "${fmt(p.used)} of ${fmt(p.slots)} slots · ${syncedAgo(p.lastSync)}" else syncedAgo(p.lastSync)) },
-                trailingContent = { if (p.active) Icon(Icons.Filled.Check, "Open now", tint = Good) },
-                modifier = Modifier.clickable { vm.switchProfile(p.id); onDismiss() },
-            )
-            if (profiles.profiles.size < Profiles.MAX) TextButton({ adding = true }) {
-                Icon(Icons.Filled.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Add account")
+            InsetGroup(Modifier.padding(top = 4.dp)) {
+                for (p in rows) row {
+                    InsetRow(p.name, subtitle = if (p.slots > 0) "${fmt(p.used)} of ${fmt(p.slots)} slots · ${syncedAgo(p.lastSync)}" else syncedAgo(p.lastSync),
+                        trailing = { if (p.active) Icon(Icons.Filled.Check, "Open now", tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { vm.switchProfile(p.id); onDismiss() })
+                }
+                if (profiles.profiles.size < Profiles.MAX) row { InsetRow("Add account", icon = Icons.Filled.PersonAdd, onClick = { adding = true }) }
             }
         }
     }
@@ -101,27 +101,26 @@ fun AccountsSection(vm: MainViewModel) {
     var adding by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<Profile?>(null) }
     var removing by remember { mutableStateOf<Profile?>(null) }
-    SectionTitle("Accounts")
-    Text(if (profiles.many) "Switch accounts from the name under the title on any screen." else "Have more than one game account? Add each one to keep its stash apart.", style = MaterialTheme.typography.bodySmall)
-    for (p in profiles.profiles) {
-        val sum = list.firstOrNull { it.id == p.id }
-        val active = p.id == profiles.active
-        Card(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Column(Modifier.padding(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(p.name, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    if (active) Text("Open now", color = Good, style = MaterialTheme.typography.labelMedium)
-                }
-                sum?.let { Text("${fmt(it.used)} of ${fmt(it.slots)} slots · ${syncedAgo(it.lastSync)}", style = MaterialTheme.typography.bodySmall) }
-                Row {
-                    if (!active) TextButton({ vm.switchProfile(p.id) }) { Text("Open") }
-                    TextButton({ renaming = p }) { Text("Rename") }
-                    if (profiles.many) TextButton({ removing = p }) { Text("Remove") }
-                }
-            }
+    InsetGroup(header = "Accounts", footer = if (profiles.many) "Switch accounts from the name under the title on any screen." else "Have more than one game account? Add each one to keep its stash apart.") {
+        for (p in profiles.profiles) row {
+            val sum = list.firstOrNull { it.id == p.id }
+            val active = p.id == profiles.active
+            var menu by remember { mutableStateOf(false) }
+            InsetRow(p.name, subtitle = listOfNotNull(if (active) "Open now" else null, sum?.let { "${fmt(it.used)} of ${fmt(it.slots)} slots · ${syncedAgo(it.lastSync)}" }).joinToString(" · "),
+                trailing = {
+                    Box {
+                        IconButton({ menu = true }) { Icon(Icons.Filled.MoreHoriz, "More for ${p.name}") }
+                        DropdownMenu(menu, { menu = false }) {
+                            if (!active) DropdownMenuItem({ Text("Open") }, { menu = false; vm.switchProfile(p.id) })
+                            DropdownMenuItem({ Text("Rename") }, { menu = false; renaming = p })
+                            if (profiles.many) DropdownMenuItem({ Text("Remove", color = MaterialTheme.colorScheme.error) }, { menu = false; removing = p })
+                        }
+                    }
+                },
+                onClick = if (active) null else ({ vm.switchProfile(p.id) }))
         }
+        if (profiles.profiles.size < Profiles.MAX) row { InsetRow("Add account", icon = Icons.Filled.PersonAdd, onClick = { adding = true }) }
     }
-    if (profiles.profiles.size < Profiles.MAX) OutlinedButton({ adding = true }) { Icon(Icons.Filled.PersonAdd, null); Spacer(Modifier.width(8.dp)); Text("Add account") }
     if (adding) AddProfileDialog(vm) { adding = false }
     renaming?.let { p ->
         var name by remember(p.id) { mutableStateOf(p.name) }

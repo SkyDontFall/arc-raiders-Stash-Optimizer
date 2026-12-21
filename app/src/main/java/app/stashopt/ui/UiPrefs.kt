@@ -11,21 +11,31 @@ import kotlinx.coroutines.flow.StateFlow
  * and which onboarding tips have been seen.
  */
 class UiPrefs private constructor(private val p: SharedPreferences) {
-    data class Appearance(val theme: AppTheme, val followSystem: Boolean, val lightTheme: AppTheme, val darkTheme: AppTheme)
+    /** Light, Dark or Automatic (day theme by day, night theme at night, following the system). */
+    enum class Mode(val label: String) { LIGHT("Light"), DARK("Dark"), AUTO("Automatic") }
+
+    /** [lightTheme] is used in Light mode and by day; [darkTheme] in Dark mode and at night. */
+    data class Appearance(val mode: Mode, val lightTheme: AppTheme, val darkTheme: AppTheme)
 
     private val _appearance = MutableStateFlow(readAppearance())
     val appearance: StateFlow<Appearance> = _appearance
 
-    private fun readAppearance() = Appearance(
-        AppTheme.parse(p.getString("theme", null)),
-        p.getBoolean("theme_follow", false),
-        AppTheme.parse(p.getString("theme_light", null), AppTheme.LIGHT).takeIf { it.dark != true } ?: AppTheme.LIGHT,
-        AppTheme.parse(p.getString("theme_dark", null), AppTheme.ARC_DARK).takeIf { it.dark != false } ?: AppTheme.ARC_DARK,
-    )
+    /** 2.2 keys first; before 2.2 there was one theme plus a Follow system switch, carried over here. */
+    private fun readAppearance(): Appearance {
+        val light = AppTheme.parse(p.getString("theme_light", null), AppTheme.LIGHT).takeIf { it.dark != true } ?: AppTheme.LIGHT
+        val dark = AppTheme.parse(p.getString("theme_dark", null), AppTheme.ARC_DARK).takeIf { it.dark != false } ?: AppTheme.ARC_DARK
+        p.getString("theme_mode", null)?.let { m -> Mode.entries.firstOrNull { it.name == m }?.let { return Appearance(it, light, dark) } }
+        if (p.getBoolean("theme_follow", false)) return Appearance(Mode.AUTO, light, dark)
+        val t = AppTheme.parse(p.getString("theme", null))
+        return when (t.dark) {
+            false -> Appearance(Mode.LIGHT, t, dark)
+            true -> Appearance(Mode.DARK, light, t)
+            null -> Appearance(Mode.AUTO, t, t)
+        }
+    }
 
     fun setAppearance(a: Appearance) {
-        p.edit().putString("theme", a.theme.name).putBoolean("theme_follow", a.followSystem)
-            .putString("theme_light", a.lightTheme.name).putString("theme_dark", a.darkTheme.name).apply()
+        p.edit().putString("theme_mode", a.mode.name).putString("theme_light", a.lightTheme.name).putString("theme_dark", a.darkTheme.name).apply()
         _appearance.value = a
     }
 
@@ -36,6 +46,16 @@ class UiPrefs private constructor(private val p: SharedPreferences) {
     private val _mapCols = MutableStateFlow(p.getInt("map_cols", 10).takeIf { it in setOf(8, 10, 14) } ?: 10)
     val mapCols: StateFlow<Int> = _mapCols
     fun setMapCols(n: Int) { p.edit().putInt("map_cols", n).apply(); _mapCols.value = n }
+
+    // ---- Collapsible sections: open or closed, remembered per section ----
+    private val _sections = MutableStateFlow(p.getStringSet("sections", emptySet())!!.associate { it.substringAfter(':') to it.startsWith("open:") })
+    /** Section key to open (true) or closed (false); absent = the section's default. */
+    val sections: StateFlow<Map<String, Boolean>> = _sections
+    fun setSection(key: String, open: Boolean) {
+        val n = _sections.value + (key to open)
+        p.edit().putStringSet("sections", n.entries.take(300).map { (k, v) -> (if (v) "open:" else "closed:") + k }.toSet()).apply()
+        _sections.value = n
+    }
 
     // ---- Onboarding ----
     private val _tips = MutableStateFlow(p.getStringSet("tips_seen", emptySet())!!.toSet())

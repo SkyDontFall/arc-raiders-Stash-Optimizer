@@ -74,7 +74,7 @@ private fun StashList(vm: MainViewModel, d: GameData, s: AppState, c: Computed?,
     val opt = remember(d) { Optimizer(d) }
     var filter by rememberSaveable { mutableStateOf("") }
     var only by remember { mutableStateOf(emptySet<StashCategory>()) }
-    val folded = remember { mutableStateMapOf<StashCategory, Boolean>() }
+    val sx = rememberSections()
     var edit by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(false) }
     val res = c?.plan?.reserve ?: emptyMap()
@@ -103,10 +103,10 @@ private fun StashList(vm: MainViewModel, d: GameData, s: AppState, c: Computed?,
         if (sections.isEmpty()) item { Text("Nothing matches.", Modifier.padding(20.dp)) }
         for (sec in sections) {
             val cat = sec.category
-            val isFolded = cat != null && folded[cat] == true
+            val isFolded = cat != null && !sx.open("stash.cat." + cat.name)
             if (cat != null) stickyHeader(key = "h_" + cat.name) {
                 Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable { folded[cat] = !isFolded }.padding(horizontal = 20.dp, vertical = 10.dp),
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).clickable { sx.toggle("stash.cat." + cat.name) }.padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(CategoryColors.getValue(cat)))
@@ -161,8 +161,8 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
     val q = s.inv[id] ?: 0
     var details by remember { mutableStateOf(false) }
     if (details) { ItemSheet(d, id) { details = false; onDismiss() }; return }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ItemIcon(it, id, 64.dp)
                 Column(Modifier.padding(start = 14.dp).weight(1f)) {
@@ -179,14 +179,12 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
             }
             NumberField(s.keep[id] ?: 0, { n -> vm.setKeep(id, n) }, "Keep at least", Modifier.fillMaxWidth().padding(top = 8.dp), blankZero = true)
             val kept = s.keep[id] ?: 0
-            if (kept > 0) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Always keeping ${fmt(kept)}. The plan never crafts, moves or sells below it.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                TextButton({ vm.stopKeeping(id) }) { Text("Stop keeping") }
-            } else Text("The plan never crafts, moves or sells below this amount.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton({ details = true }) { Text("Recipe and recycling") }
-                TextButton({ vm.removeItem(id); onDismiss() }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            Text(if (kept > 0) "Always keeping ${fmt(kept)}. The plan never crafts, moves or sells below it." else "The plan never crafts, moves or sells below this amount.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            InsetGroup(Modifier.padding(top = 12.dp)) {
+                row { InsetRow("Recipe and recycling", chevron = true, onClick = { details = true }) }
+                if (kept > 0) row { InsetRow("Stop keeping", onClick = { vm.stopKeeping(id) }) }
+                row { InsetRow("Remove from stash", destructive = true, onClick = { vm.removeItem(id); onDismiss() }) }
             }
         }
     }
@@ -196,16 +194,15 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
 private fun SortSheet(onDismiss: () -> Unit) {
     val prefs = UiPrefs.get(LocalContext.current)
     val sort by prefs.sort.collectAsState()
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.padding(bottom = 24.dp)) {
             Text("Sort by", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            for (o in StashSort.entries) ListItem(
-                headlineContent = { Text(o.label) },
-                supportingContent = { Text(sortNote(o)) },
-                trailingContent = { if (o == sort) Icon(Icons.Filled.Check, "Chosen", tint = MaterialTheme.colorScheme.primary) },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                modifier = Modifier.clickable { prefs.setSort(o); onDismiss() },
-            )
+            InsetGroup(Modifier.padding(horizontal = 16.dp)) {
+                for (o in StashSort.entries) row {
+                    InsetRow(o.label, subtitle = sortNote(o), trailing = { if (o == sort) Icon(Icons.Filled.Check, "Chosen", tint = MaterialTheme.colorScheme.primary) },
+                        onClick = { prefs.setSort(o); onDismiss() })
+                }
+            }
         }
     }
 }
@@ -234,6 +231,7 @@ private fun AddItemSheet(vm: MainViewModel, d: GameData, onDismiss: () -> Unit) 
                     ListItem(
                         leadingContent = { ItemIcon(it, it.id, 40.dp) },
                         headlineContent = { Text(it.n) }, supportingContent = { Text(itemFacts(it)) },
+                        colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                         modifier = Modifier.clickable { vm.addItem(it.id); q = "" },
                     )
                 }

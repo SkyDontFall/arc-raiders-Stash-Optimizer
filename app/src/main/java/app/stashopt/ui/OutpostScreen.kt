@@ -46,22 +46,23 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
     val outpostNote by vm.outpostNote.collectAsStateWithLifecycle()
     val needsCode by vm.outpostNeedsCode.collectAsStateWithLifecycle()
     val synced = s.outpostStats != null && s.outpostFrom.isNotEmpty()
+    val sx = rememberSections()
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
             TipBanner("outpost", Modifier.padding(bottom = 8.dp), openHelp)
             if (synced) OutpostWorthCard(vm, s, Modifier.padding(bottom = 12.dp))
             if (outpostNote != null || (needsCode && s.outpostCode.isEmpty())) OutpostCodeCard(vm, outpostNote, Modifier.padding(bottom = 12.dp))
-            Text("Stash size", style = MaterialTheme.typography.titleLarge)
-            StashSizeCard(vm, s)
-            SectionTitle("Rooms")
+            CollapsibleSection("outpost.size", "Stash size", "${s.slots}") { StashSizeCard(vm, s) }
+        }
+        section(sx, "outpost.rooms", "Rooms", rooms, count = "${rooms.count { it.id in s.done } + 1} of ${rooms.size + 1}", itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
+        if (sx.open("outpost.rooms")) item(key = "rooms_note") {
             val rs = s.bench["research_station"]
             if (synced) Text("From your Outpost on ARC Tracker: ${s.outpostStats?.rooms ?: 0} of 4 rooms installed.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else Text(if (rs != null) "Worked out from your Research Station level $rs: one room per level." else "Set your Research Station level on Goals → Workshop, or sync, and rooms fill in.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items(rooms, key = { it.id }) { g -> GoalRow(vm, d, s, g) }
         item {
             SectionTitle("Furniture")
             Text(if (synced) "Counts come from your Outpost on ARC Tracker. Change one by hand and yours stays until that piece changes in the game. Want to craft keeps a piece's materials like any goal."
@@ -85,12 +86,11 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
             else if (shown.isEmpty()) Text("Nothing here yet.", Modifier.padding(vertical = 8.dp))
         }
         for ((kind, list) in shown) {
-            item(key = "k_$kind") {
-                Text(KIND_LABEL[kind] ?: kind.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
-            }
-            items(list.sortedBy { it.n }, key = { it.id }) { g -> FurnitureRow(vm, d, s, g) }
+            // The catalogue is 100+ pieces: each kind starts closed, except while a filter narrows it down.
+            section(sx, "outpost.furn.$kind", KIND_LABEL[kind] ?: kind.replaceFirstChar { it.uppercase() }, list.sortedBy { it.n }, default = filter != FurnFilter.ALL,
+                itemKey = { it.id }) { g -> FurnitureRow(vm, d, s, g) }
         }
-        item { StorageSection(vm, d, s); Spacer(Modifier.height(24.dp)) }
+        item { CollapsibleSection("outpost.storage", "Storage") { StorageSection(vm, d, s) }; Spacer(Modifier.height(24.dp)) }
     }
 }
 

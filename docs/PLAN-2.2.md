@@ -1,6 +1,6 @@
 # Stash Optimizer 2.2 plan
 
-Status: approved by R, building in batches; batch 1 done in 2.2.0-preview1, batch 2 waits for R’s “next” (2026-12-21). Living copy: https://claude.ai/artifact/5CgDH9tembB5ytoUQHBGz7 (private to R). This file is the repo copy.
+Status: approved by R, building in batches; batches 1 and 2 done (2.2.0-preview2), batch 3 waits for R’s “next” (2026-12-21). Living copy: https://claude.ai/artifact/5CgDH9tembB5ytoUQHBGz7 (private to R). This file is the repo copy.
 
 ## Summary
 
@@ -28,7 +28,7 @@ R’s rule (2026-12-21): implement 3 items at a time, balanced so each batch is 
 | Batch | Items | Work | Theme | Status |
 | --- | --- | --- | --- | --- |
 | 1 | 1 Profile name and level (S), 2 Loadout gun, augment, shield (M), 3 Outpost furniture sync (L) | 6 | Sync parsing | Done (2.2.0-preview1) |
-| 2 | 4 Inset-group style (M), 5 Appearance Light/Dark/Automatic (M), 10 Collapsible sections (M) | 6 | Look and layout | Waiting for “next” |
+| 2 | 4 Inset-group style (M), 5 Appearance Light/Dark/Automatic (M), 10 Collapsible sections (M) | 6 | Look and layout | Done (2.2.0-preview2) |
 | 3 | 6 Stash toolbar clipboard (S), 7 Station icons (M), 8 Auto-fill audit (L) | 6 | Fewer manual controls | Waiting for “next” |
 | 4 | 9 Wishlist (L), then build, sign and release 2.2.0 | 3 + release | Wishlist and release | Waiting for “next” |
 

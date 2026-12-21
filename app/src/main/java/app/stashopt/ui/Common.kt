@@ -29,6 +29,7 @@ fun ItemPickerDialog(data: GameData, title: String, initial: String = "", onPick
                             leadingContent = { ItemIcon(it, it.id, 40.dp) },
                             headlineContent = { Text(it.n) },
                             supportingContent = { Text(it.t) },
+                            colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                             modifier = Modifier.clickable { onPick(it.id) },
                         )
                     }

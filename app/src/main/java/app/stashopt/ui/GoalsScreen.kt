@@ -59,8 +59,10 @@ fun GoalsScreen(vm: MainViewModel, openHelp: () -> Unit) {
             note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(bottom = 4.dp)) }
         }
         when (tab) {
-            0 -> GoalList(vm, d, s, res, { it.g == Groups.QUESTS }, "Quests that need items. Starred ones come first. ARC Tracker marks the ones you finished.")
-            1 -> GoalList(vm, d, s, res, { it.g == Groups.PROJECTS }, "Project phases. Starred ones come first. ARC Tracker marks the phases you finished.")
+            0 -> GoalList(vm, d, s, res, { it.g == Groups.QUESTS }, "Quests that need items, by trader. Starred ones come first. ARC Tracker marks the ones you finished.",
+                groupKey = "goals.quests", groupOf = { g -> g.n.substringAfterLast(" (", "").removeSuffix(")").ifBlank { "Other" } })
+            1 -> GoalList(vm, d, s, res, { it.g == Groups.PROJECTS }, "Project phases, by project. Starred ones come first. ARC Tracker marks the phases you finished.",
+                groupKey = "goals.projects", groupOf = { g -> g.n.substringBefore(", phase") })
             2 -> ResearchTab(vm, d, s, res)
             else -> WorkshopTab(vm, d, s, res)
         }
@@ -74,6 +76,7 @@ private fun WorkshopTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
     val note by vm.hideoutNote.collectAsStateWithLifecycle()
     val keys by vm.keys.collectAsStateWithLifecycle()
     val hasArc = keys[app.stashopt.security.KeyKind.ARC_APP]?.set == true && keys[app.stashopt.security.KeyKind.ARC_USER]?.set == true
+    val sx = rememberSections()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             Text("Set each station's level. The plan then only suggests crafts you can make, and shows what the next upgrade needs.", style = MaterialTheme.typography.bodySmall)
@@ -85,7 +88,7 @@ private fun WorkshopTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
         if (d.workshopAt > 0) item {
             Text("Workshop costs: ${d.workshopSource}, ${java.text.DateFormat.getDateInstance().format(java.util.Date(d.workshopAt))}.", style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 8.dp))
         }
-        materials(d, s, res)
+        materials(sx, d, s, res)
     }
 }
 
@@ -180,6 +183,7 @@ private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
     val all = remember(d) { d.goals.filter { it.g == Groups.RESEARCH } }
     val levels = remember(all) { all.map { it.lv }.filter { it > 0 }.distinct().sorted().ifEmpty { listOf(1) } }
     val tabs = listOf("blueprint" to "Blueprints", "design" to "Designs", "perk" to "Research")
+    val sx = rememberSections()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
         item {
             if (all.isEmpty() || d.items.none { it.rp > 0 }) DataMissingNote(vm, "Research isn't fully in your game data yet, so research books may show as unknown. Update game data to add it.")
@@ -224,11 +228,10 @@ private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
         }
         val list = all.filter { it.k == kind && it.lv == level }.sortedWith(compareBy({ it.id in s.done }, { it.id !in s.goals }, { it.n }))
         if (list.isEmpty()) item { Text("Nothing at this level.", Modifier.padding(vertical = 16.dp)) }
-        items(list, key = { it.id }) { g -> GoalRow(vm, d, s, g, extra = "${fmt(g.rp.toLong())} points") }
+        else section(sx, "goals.research.$kind", "${tabs.first { it.first == kind }.second}, level $level", list, itemKey = { it.id }) { g -> GoalRow(vm, d, s, g, extra = "${fmt(g.rp.toLong())} points") }
         item {
             val rpItems = d.items.filter { it.rp > 0 }.sortedBy { it.rp }
-            if (rpItems.isNotEmpty()) {
-                SectionTitle("Hand in for Research Points")
+            if (rpItems.isNotEmpty()) CollapsibleSection("goals.research.handin", "Hand in for Research Points", "${rpItems.size}") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
                     for (it in rpItems) Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp)) {
                         ItemIcon(it, it.id, 44.dp)
@@ -331,9 +334,10 @@ fun SavingForSheet(vm: MainViewModel, d: GameData, s: AppState, res: Map<String,
 }
 
 @Composable
-private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>, pick: (Goal) -> Boolean, intro: String, showDone: Boolean = true, showMaterials: Boolean = false) {
+private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<String, Int>, pick: (Goal) -> Boolean, intro: String, showDone: Boolean = true, showMaterials: Boolean = false,
+                     groupKey: String? = null, groupOf: ((Goal) -> String)? = null) {
     var q by rememberSaveable { mutableStateOf("") }
-    var doneOpen by remember { mutableStateOf(false) }
+    val sx = rememberSections()
     val (open, done) = remember(d, q, s.done, s.goals) {
         val f = Matcher.norm(q)
         d.goals.filter(pick).filter { g -> f.isEmpty() || Matcher.norm(g.n).contains(f) || g.req.keys.any { Matcher.norm(d.byId[it]?.n ?: it).contains(f) } }
@@ -347,40 +351,37 @@ private fun GoalList(vm: MainViewModel, d: GameData, s: AppState, res: Map<Strin
             if (open.isEmpty()) Text(if (showMaterials) "Nothing starred yet. Star a quest, project, research, upgrade or piece of furniture." else "Nothing here.",
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 12.dp))
         }
-        items(open.sortedWith(compareBy({ it.id !in s.goals }, { it.g }, { it.n })), key = { it.id }) { g -> GoalRow(vm, d, s, g) }
-        if (showDone && done.isNotEmpty()) {
-            item(key = "done_h") {
-                ListItem(headlineContent = { Text("${done.firstOrNull()?.let(::doneWord) ?: "Done"} (${done.size})", fontWeight = FontWeight.SemiBold) },
-                    trailingContent = { Icon(if (doneOpen) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null) },
-                    modifier = Modifier.clickable { doneOpen = !doneOpen })
+        val sorted = open.sortedWith(compareBy({ it.id !in s.goals }, { it.g }, { it.n }))
+        if (groupOf != null && groupKey != null && q.isBlank()) {
+            // Starred first as their own group, then one collapsible section per trader or project.
+            val starred = sorted.filter { it.id in s.goals }
+            if (starred.isNotEmpty()) section(sx, "$groupKey.starred", "Saving for", starred, itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
+            for ((name, list) in sorted.filter { it.id !in s.goals }.groupBy(groupOf).toSortedMap()) {
+                section(sx, "$groupKey.$name", name, list, itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
             }
-            if (doneOpen) items(done, key = { it.id }) { g -> GoalRow(vm, d, s, g) }
+        } else items(sorted, key = { it.id }) { g -> GoalRow(vm, d, s, g) }
+        if (showDone && done.isNotEmpty()) {
+            section(sx, (groupKey ?: "goals") + ".done", done.firstOrNull()?.let(::doneWord) ?: "Done", done, default = false, itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
         }
-        if (showMaterials) materials(d, s, res)
+        if (showMaterials) materials(sx, d, s, res)
     }
 }
 
-private fun LazyListScope.materials(d: GameData, s: AppState, res: Map<String, Int>) {
-    item { SectionTitle("Materials you need to keep") }
-    item { Text("Totals across everything you ticked that isn't done, plus your \"keep\" amounts.", style = MaterialTheme.typography.bodySmall) }
-    if (res.isEmpty()) item { Text("Nothing yet. Tick an upgrade, project, quest or research.", Modifier.padding(vertical = 8.dp)) }
-    else {
-        item {
-            Row(Modifier.padding(vertical = 4.dp)) {
-                Text("Item", Modifier.weight(2f), fontWeight = FontWeight.SemiBold)
-                Text("Need", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Text("Have", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Text("Short", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+private fun LazyListScope.materials(sx: Sections, d: GameData, s: AppState, res: Map<String, Int>) {
+    val list = res.entries.sortedBy { d.byId[it.key]?.n ?: it.key }
+    section(sx, "goals.materials", "Materials you need to keep", list, itemKey = { "r_" + it.key }) { (id, need) ->
+        val have = s.inv[id] ?: 0
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ItemIcon(d.byId[id], id, 32.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(d.byId[id]?.n ?: id, style = MaterialTheme.typography.bodyMedium)
+                Text("Need ${fmt(need)} · have ${fmt(have)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Text(if (have >= need) "Enough" else "${fmt(need - have)} short", style = MaterialTheme.typography.labelLarge, color = if (have >= need) Good else Warn)
         }
-        items(res.entries.sortedBy { d.byId[it.key]?.n ?: it.key }, key = { "r_" + it.key }) { (id, need) ->
-            val have = s.inv[id] ?: 0
-            Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(2f), verticalAlignment = Alignment.CenterVertically) { ItemIcon(d.byId[id], id, 28.dp); Text("  " + (d.byId[id]?.n ?: id)) }
-                Text(fmt(need), Modifier.weight(1f))
-                Text(fmt(have), Modifier.weight(1f))
-                Text(if (have >= need) "Enough" else fmt(need - have), Modifier.weight(1f), color = if (have >= need) Good else Warn)
-            }
-        }
+    }
+    if (sx.open("goals.materials")) item(key = "materials_note") {
+        Text(if (res.isEmpty()) "Nothing yet. Star an upgrade, project, quest or research." else "Totals across everything you starred that isn't done, plus your \"keep\" amounts.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 6.dp))
     }
 }

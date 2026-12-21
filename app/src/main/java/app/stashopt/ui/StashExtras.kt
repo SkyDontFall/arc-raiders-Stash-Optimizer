@@ -37,10 +37,10 @@ private fun tierOf(name: String?): String? = name?.substringAfterLast(' ')?.take
 @Composable
 fun LoadoutCard(d: GameData, s: AppState, modifier: Modifier = Modifier) {
     if (s.loadout.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
+    val (open, toggle) = rememberSectionOpen("stash.loadout", default = false)
     val count = s.loadout.values.sumOf { it.size }
     AppCard(modifier) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().clickable(onClick = toggle).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Loadout", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("$count item${if (count == 1) "" else "s"} you're taking in, not in your stash", style = MaterialTheme.typography.bodySmall,

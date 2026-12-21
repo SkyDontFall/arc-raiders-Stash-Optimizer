@@ -3,7 +3,7 @@ package app.stashopt.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
@@ -46,8 +46,8 @@ private fun QuietRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text
 fun SuggestionSheet(vm: MainViewModel, d: GameData, s: AppState, which: String, onDismiss: () -> Unit) {
     val hidden = which == HIDDEN
     val ids = if (hidden) s.never.sortedBy { d.byId[it]?.n ?: it } else s.keep.filterValues { it > 0 }.keys.sortedBy { d.byId[it]?.n ?: it }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (hidden) "Hidden steps" else "Always kept", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (ids.isNotEmpty()) TextButton({ if (hidden) vm.unneverAll() else vm.stopKeepingAll(); onDismiss() }) { Text(if (hidden) "Restore all" else "Stop keeping all") }
@@ -58,9 +58,10 @@ fun SuggestionSheet(vm: MainViewModel, d: GameData, s: AppState, which: String, 
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp),
             )
             if (ids.isEmpty()) Text(if (hidden) "No hidden steps." else "Nothing is always kept.", Modifier.padding(vertical = 16.dp))
-            LazyColumn(Modifier.heightIn(max = 480.dp)) {
-                items(ids, key = { it }) { id ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (ids.isNotEmpty()) InsetSurface { LazyColumn(Modifier.heightIn(max = 480.dp)) {
+                itemsIndexed(ids, key = { _, it -> it }) { i, id ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(start = 68.dp), thickness = 0.5.dp, color = LocalLook.current.hairline)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         ItemIcon(d.byId[id], id, 40.dp)
                         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                             Text(d.byId[id]?.n ?: id, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
@@ -70,7 +71,7 @@ fun SuggestionSheet(vm: MainViewModel, d: GameData, s: AppState, which: String, 
                         FilledTonalButton({ if (hidden) vm.unnever(id) else vm.stopKeeping(id) }) { Text(if (hidden) "Restore" else "Stop keeping") }
                     }
                 }
-            }
+            } }
         }
     }
 }

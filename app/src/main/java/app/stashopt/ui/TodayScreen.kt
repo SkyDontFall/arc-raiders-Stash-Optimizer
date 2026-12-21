@@ -68,13 +68,15 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
             WrongSizePrompt(s, p.usedNow) { go("outpost") }
             SavingForCard(d, s, Modifier.padding(top = 12.dp)) { saving = true }
             val steps = nextSteps(vm, d, p)
-            Text("Next steps", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 20.dp, bottom = 6.dp))
-            if (steps.isEmpty()) Text("Nothing to do: the plan has no step that frees room right now.", style = MaterialTheme.typography.bodyMedium)
-            for (r in recent) key("r_" + r.key) { RecentRow(r) { vm.undoRecent(r) } }
-            for (st in steps.take(5)) key(st.key) { SwipeStep(d, st) { sheet = st.id } }
-            if (steps.isNotEmpty()) Text("Swipe right when done in game. Swipe left to stop suggesting it.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-            SuggestionRows(s, Modifier.padding(top = 4.dp)) { sugg = it }
+            Spacer(Modifier.height(8.dp))
+            CollapsibleSection("today.steps", "Next steps", count = steps.size.takeIf { it > 0 }?.toString()) {
+                if (steps.isEmpty()) Text("Nothing to do: the plan has no step that frees room right now.", style = MaterialTheme.typography.bodyMedium)
+                for (r in recent) key("r_" + r.key) { RecentRow(r) { vm.undoRecent(r) } }
+                for (st in steps.take(5)) key(st.key) { SwipeStep(d, st) { sheet = st.id } }
+                if (steps.isNotEmpty()) Text("Swipe right when done in game. Swipe left to stop suggesting it.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                SuggestionRows(s, Modifier.padding(top = 4.dp)) { sugg = it }
+            }
             if (steps.size > 5 || all) FilledTonalButton({ all = !all }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) {
                 Text(if (all) "Show only the top 5" else "See all ${steps.size} steps", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Icon(if (all) Icons.Filled.ExpandLess else Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
