@@ -43,22 +43,31 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
         }
     }.groupBy { it.k ?: "other" }.toList().sortedBy { (k, _) -> if (k in STORAGE_KINDS) 0 else 1 }
 
+    val outpostNote by vm.outpostNote.collectAsStateWithLifecycle()
+    val needsCode by vm.outpostNeedsCode.collectAsStateWithLifecycle()
+    val synced = s.outpostStats != null && s.outpostFrom.isNotEmpty()
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         item {
             TipBanner("outpost", Modifier.padding(bottom = 8.dp), openHelp)
+            if (synced) OutpostWorthCard(vm, s, Modifier.padding(bottom = 12.dp))
+            if (outpostNote != null || (needsCode && s.outpostCode.isEmpty())) OutpostCodeCard(vm, outpostNote, Modifier.padding(bottom = 12.dp))
             Text("Stash size", style = MaterialTheme.typography.titleLarge)
             StashSizeCard(vm, s)
             SectionTitle("Rooms")
             val rs = s.bench["research_station"]
-            Text(if (rs != null) "Worked out from your Research Station level $rs: one room per level." else "Set your Research Station level on Goals → Workshop, or sync, and rooms fill in.",
+            if (synced) Text("From your Outpost on ARC Tracker: ${s.outpostStats?.rooms ?: 0} of 4 rooms installed.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else Text(if (rs != null) "Worked out from your Research Station level $rs: one room per level." else "Set your Research Station level on Goals → Workshop, or sync, and rooms fill in.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         items(rooms, key = { it.id }) { g -> GoalRow(vm, d, s, g) }
         item {
             SectionTitle("Furniture")
-            Text("ARC Tracker shows your furniture on its website but doesn't share it with apps yet, so count it here: tap Own it, then + for each extra piece. Want to craft keeps a piece's materials like any goal.",
+            Text(if (synced) "Counts come from your Outpost on ARC Tracker. Change one by hand and yours stays until that piece changes in the game. Want to craft keeps a piece's materials like any goal."
+                else "Count your furniture here: tap Own it, then + for each extra piece. Or sync it from ARC Tracker with your Outpost code above. Want to craft keeps a piece's materials like any goal.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (s.owned.isEmpty() && furniture.any { it.how?.contains('S') == true }) AppCard(Modifier.padding(top = 8.dp)) {
+            if (!synced && s.owned.isEmpty() && furniture.any { it.how?.contains('S') == true }) AppCard(Modifier.padding(top = 8.dp)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("Got the starter furniture?", style = MaterialTheme.typography.titleMedium)
                     Text("The Outpost Migration gives ${furniture.count { it.how?.contains('S') == true }} pieces. Mark them all as owned in one go.",
@@ -110,7 +119,10 @@ private fun FurnitureRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal) {
             GoalIcon(d, g, 44.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(g.n, style = MaterialTheme.typography.bodyLarge)
-                Text(g.pre ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                val fromArc = s.furnSynced[g.id]?.let { it > 0 && it == (if (own) s.ownedQty[g.id] ?: 1 else 0) } == true
+                val setByYou = s.furnSynced.isNotEmpty() && !fromArc && own
+                val tag = when { fromArc -> "From ARC Tracker"; setByYou -> "Set by you"; else -> null }
+                Text(listOfNotNull(tag, g.pre).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
             }
             if (designNeeded && !own && rs < g.lv) Icon(Icons.Filled.Lock, "Design needs Research Station level ${g.lv}", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
         }
@@ -126,6 +138,68 @@ private fun FurnitureRow(vm: MainViewModel, d: GameData, s: AppState, g: Goal) {
                 else "Its design needs Research Station level ${g.lv} and ${fmt(g.rp)} points. Find it under Goals → Research.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 56.dp, top = 4.dp),
             )
+        }
+    }
+}
+
+private val TIER_NAMES = mapOf("citadel" to "Citadel")
+
+/** Outpost at a glance, from the last Outpost sync: rooms, furniture, stations and worth, like the header on arctracker.io. */
+@Composable
+private fun OutpostWorthCard(vm: MainViewModel, s: AppState, modifier: Modifier = Modifier) {
+    val o = s.outpostStats ?: return
+    AppCard(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Your Outpost", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                if (o.tier.isNotEmpty()) Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+                    Text(TIER_NAMES[o.tier] ?: o.tier.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                for ((label, v) in listOf("Rooms" to fmt(o.rooms), "Furniture" to fmt(o.furniture), "Stations" to fmt(o.stations), "Worth" to fmtShortL(o.worth))) {
+                    Column(Modifier.weight(1f)) {
+                        Text(v, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            val how = if (s.outpostFrom == "code") "public Outpost ${s.outpostCode}" else "ARC Tracker"
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("From $how · ${syncedAgo(o.at)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                if (s.outpostFrom == "code") TextButton({ vm.setOutpostCode("") }) { Text("Stop syncing") }
+            }
+        }
+    }
+}
+
+/** 22,062,573 -> "22.1M" for the worth tile. */
+private fun fmtShortL(n: Long): String = when {
+    n >= 1_000_000 -> String.format(java.util.Locale.getDefault(), "%.1fM", n / 1_000_000.0)
+    n >= 10_000 -> "${n / 1000}k"
+    else -> fmt(n)
+}
+
+/**
+ * Route B: ARC Tracker didn't hand over the Outpost with the API key, so the user publishes it once
+ * on arctracker.io and pastes its 8-letter code. Says plainly that a public Outpost can be browsed.
+ */
+@Composable
+private fun OutpostCodeCard(vm: MainViewModel, note: String?, modifier: Modifier = Modifier) {
+    var code by rememberSaveable { mutableStateOf("") }
+    var hidden by rememberSaveable { mutableStateOf(false) }
+    if (hidden && note == null) return
+    AppCard(modifier) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Sync your furniture", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(note ?: "ARC Tracker doesn't hand your Outpost to apps yet. On arctracker.io, open Outposts, tap Make your Outpost public, then paste its 8-letter code here. Anyone with the code can look around your Outpost.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            OutlinedTextField(code, { code = it.take(40) }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true,
+                label = { Text("Outpost code") }, placeholder = { Text("XFCUESZG") })
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button({ vm.setOutpostCode(code) }, enabled = OutpostSync.code(code) != null) { Text("Sync Outpost") }
+                if (note == null) TextButton({ hidden = true }) { Text("Not now") }
+            }
         }
     }
 }

@@ -33,6 +33,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import app.stashopt.BuildConfig
+import app.stashopt.core.AppState
 
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 private val TABS = listOf(
@@ -170,7 +171,7 @@ private fun LargeTitleBar(title: String, vm: MainViewModel, onHelp: () -> Unit, 
             if (profiles.many) Text(profiles.activeProfile.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         HelpButton(onHelp)
-        val name = s.player.ifBlank { profiles.activeProfile.name }
+        val name = profiles.activeProfile.name.ifBlank { s.player }
         Box(
             Modifier.padding(start = 4.dp).size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onAvatar),
             contentAlignment = Alignment.Center,
@@ -179,6 +180,12 @@ private fun LargeTitleBar(title: String, vm: MainViewModel, onHelp: () -> Unit, 
         }
     }
 }
+
+/**
+ * The game level to show, or null. A level of 1 while quests are done is ARC Tracker's site level
+ * or a missing value, not the game's, so it is hidden rather than shown wrong.
+ */
+private fun shownLevel(s: AppState): Int? = s.playerLevel.takeIf { it > 1 || (it == 1 && s.syncedDone.none { id -> id.startsWith("q_") }) }
 
 /** Avatar menu: who you are, the account switcher, Settings and help. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -190,8 +197,9 @@ private fun AvatarSheet(vm: MainViewModel, onDismiss: () -> Unit, openSettings: 
     if (accounts) { ProfileSheet(vm) { accounts = false; onDismiss() }; return }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            Text(s.player.ifBlank { profiles.activeProfile.name }, style = MaterialTheme.typography.titleLarge)
-            Text(listOfNotNull(if (s.playerLevel > 0) "Level ${s.playerLevel}" else null, syncedAgo(s.lastSync)).joinToString(" · "),
+            Text(profiles.activeProfile.name, style = MaterialTheme.typography.titleLarge)
+            Text(listOfNotNull(shownLevel(s)?.let { "Level $it" }, s.player.takeIf { it.isNotBlank() && !it.equals(profiles.activeProfile.name, true) }?.let { "@$it" },
+                syncedAgo(s.lastSync)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             ListItem(headlineContent = { Text("Accounts") }, supportingContent = { Text(if (profiles.many) "${profiles.profiles.size} accounts" else "Add another game account") },

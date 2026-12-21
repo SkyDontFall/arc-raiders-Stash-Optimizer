@@ -353,7 +353,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     }
 
     /** What the last progress sync read, and which scopes were missing. Raw bodies are kept for the debug screen. */
-    data class ProgressResult(val done: Int, val missingScopes: List<String>, val failed: List<String>, val raw: Map<String, String>)
+    data class ProgressResult(val done: Int, val missingScopes: List<String>, val failed: List<String>, val raw: Map<String, String>, val outpostNote: String? = null, val outpostNeedsCode: Boolean = false)
 
     /**
      * Reads quests, projects, blueprints and profile from ARC Tracker and marks what is done.
@@ -375,18 +375,68 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         get("projects", "Projects")?.let { done += UserSync.doneProjectPhases(it, d.goals) }
         var learned: Set<String>? = null
         get("blueprints", "Blueprints", mapOf("filter" to "learned"))?.let { val (items, goals) = UserSync.learnedBlueprints(it, d, m, assumeLearned = true); learned = items; done += goals }
-        var loadout: Map<String, Map<String, Int>>? = null
-        get("loadout", "Loadout")?.let { loadout = UserSync.loadout(it, m, _state.value.manualMatches) }
+        var loadout: UserSync.Loadout? = null
+        get("loadout", "Loadout")?.let { loadout = UserSync.loadout(it, m, _state.value.manualMatches) { id -> d.byId[id]?.t } }
         var player: Pair<String?, Int?> = null to null
         get("profile", "Profile")?.let { player = UserSync.profile(it) }
         updateProfile(profile, fromSync = true) { s ->
             GoalStates.syncDone(s, done).copy(
                 learned = learned ?: s.learned,
-                loadout = loadout ?: s.loadout,
+                loadout = loadout?.sections ?: s.loadout, loadoutMods = loadout?.mods ?: s.loadoutMods,
                 player = player.first ?: s.player, playerLevel = player.second ?: s.playerLevel,
             )
         }
-        ProgressResult(done.size, missing, failed, raw)
+        val outpost = syncOutpost(profile)
+        outpost.raw?.let { raw["outpost"] = it.take(6000) }
+        ProgressResult(done.size, missing, failed, raw, outpost.note, outpost.needsCode)
+    }
+
+    /** How an Outpost sync went: a note for the Outpost tab (null = synced) and the raw body for the debug screen. */
+    data class OutpostResult(val note: String?, val raw: String?, val needsCode: Boolean = false)
+
+    /**
+     * Outpost furniture, rooms and station levels. Tries the private /api/me/outpost with the API
+     * key first (route A), then the public share code the user pasted (route B). Never throws.
+     */
+    suspend fun syncOutpost(profile: String = vault.active): OutpostResult = withContext(Dispatchers.IO) {
+        val d = _data.value ?: return@withContext OutpostResult(null, null)
+        val st = if (profile == _profiles.value.active) _state.value else try { StateSanitizer.clean(readStateFile(stateFileFor(profile)), d) } catch (e: Exception) { null }
+        var raw: String? = null
+        var layout: OutpostLayout? = null
+        var from = ""
+        try {
+            raw = arcTracker.fetchMyOutpost(profile)
+            layout = OutpostSync.parse(raw, d.goals, d.stations); from = "me"
+        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        val code = st?.outpostCode?.takeIf { it.isNotEmpty() }
+        if (layout == null && code != null) {
+            try {
+                raw = arcTracker.fetchOutpost(code)
+                layout = OutpostSync.parse(raw, d.goals, d.stations); from = "code"
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                return@withContext OutpostResult(
+                    if (e is app.stashopt.net.HttpFailure && e.code == 404) "ARC Tracker has no public Outpost with code $code. Check the code, or make the Outpost public again."
+                    else "Couldn't read your Outpost from ARC Tracker, so furniture counts weren't changed.", raw)
+            }
+        }
+        val l = layout ?: return@withContext OutpostResult(
+            if (code == null) null else "ARC Tracker's Outpost answer couldn't be read, so furniture counts weren't changed.", raw, needsCode = code == null)
+        updateProfile(profile, fromSync = true) { s ->
+            val withFurn = OutpostSync.owned(s, l.furniture)
+            val bench = s.bench + l.stations.filter { (k, v) -> v > (s.bench[k] ?: -1) }
+            val roomsDone = OutpostSync.roomsDone(l.rooms.size, d.goals)
+            GoalStates.syncDone(withFurn.copy(bench = bench, outpostFrom = from,
+                outpostStats = OutpostStats(l.rooms.size, l.pieces, l.stations.size, l.worth ?: 0, l.tier ?: "", System.currentTimeMillis())), roomsDone)
+        }
+        OutpostResult(null, raw)
+    }
+
+    /** Saves the share code of the user's public Outpost (blank clears it) and syncs from it. */
+    suspend fun setOutpostCode(text: String): OutpostResult {
+        val code = OutpostSync.code(text) ?: ""
+        update(record = false) { it.copy(outpostCode = code, outpostFrom = if (code.isEmpty() && it.outpostFrom == "code") "" else it.outpostFrom) }
+        return if (code.isEmpty()) OutpostResult(null, null) else syncOutpost()
     }
 
     // ---- Game data refresh ----

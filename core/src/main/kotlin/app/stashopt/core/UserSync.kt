@@ -116,39 +116,107 @@ object UserSync {
         return items to goals
     }
 
-    /** Player name and level from the profile, when present. */
+    /** The loadout as the game shows it: sections in game order, and each weapon's attachments. */
+    data class Loadout(val sections: Map<String, Map<String, Int>>, val mods: Map<String, Map<String, Int>>)
+
+    /** Game section names, in the order the game's loadout screen shows them. */
+    val LOADOUT_ORDER = listOf("Weapons", "Equipment", "Backpack", "Quick use", "Safe pocket")
+
+    /** A raw loadout key as a game section, or null when the key names no section (a slot, "items"...). */
+    fun loadoutSection(key: String): String? {
+        val k = key.lowercase().replace(Regex("[^a-z]"), "")
+        return when {
+            k.startsWith("weapon") || k == "primary" || k == "secondary" || k == "guns" || k == "gun" -> "Weapons"
+            k == "equipment" || k == "gear" || k.startsWith("augment") || k.startsWith("shield") -> "Equipment"
+            k.startsWith("backpack") || k == "bag" || k == "inventory" -> "Backpack"
+            k.startsWith("quick") -> "Quick use"
+            k.startsWith("safe") || k == "pocket" || k == "safepockets" -> "Safe pocket"
+            else -> null
+        }
+    }
+
+    private val MOD_KEYS = setOf("attachments", "attachment", "mods", "modifications", "modification", "modslots")
+
     /**
-     * GET /api/v2/user/loadout: section name (equipment, backpack, weapons, quick use...) to the items
-     * in it, matched to game item ids. Every array of items under data is a section, named by its key.
+     * GET /api/v2/user/loadout. Reads item arrays and single equipped objects alike (a weapon or
+     * shield slot is often one object, not a list). A weapon's attachments (nested, or a sibling
+     * array in the weapons section) become its children instead of a section of their own. Raw keys
+     * map to the game's section names; items outside any named section go by their type.
      */
-    fun loadout(body: String, matcher: Matcher, manual: Map<String, String> = emptyMap()): Map<String, Map<String, Int>> {
-        val out = LinkedHashMap<String, MutableMap<String, Int>>()
-        fun walk(e: JsonElement?, key: String, depth: Int) {
-            if (e == null || depth > 4) return
+    fun loadout(body: String, matcher: Matcher, manual: Map<String, String> = emptyMap(), typeOf: (String) -> String? = { null }): Loadout {
+        val secs = LinkedHashMap<String, MutableMap<String, Int>>()
+        val mods = LinkedHashMap<String, MutableMap<String, Int>>()
+        var lastWeapon: String? = null
+        fun matchOf(o: JsonObject): Pair<String, Int>? {
+            val inner = o["item"] as? JsonObject
+            val (id, name) = ids(inner ?: o)
+            val m = matcher.match(id?.lowercase(), name, manual) ?: return null
+            val q = (o.num("quantity", "count", "qty", "amount") ?: inner?.num("quantity", "count") ?: 1.0).toInt().coerceIn(1, Limits.MAX_QTY)
+            return m to q
+        }
+        fun sectionFor(sec: String?, id: String): String = sec ?: when (typeOf(id)) {
+            "Weapon" -> "Weapons"; "Augment", "Shield" -> "Equipment"; "Quick Use" -> "Quick use"; else -> "Backpack"
+        }
+        fun addMods(weapon: String, e: JsonElement?, depth: Int) {
+            if (e == null || depth > 3) return
             when (e) {
-                is JsonArray -> for (x in e.take(200)) {
-                    val o = x as? JsonObject ?: continue
-                    val inner = o["item"] as? JsonObject
-                    val (id, name) = ids(inner ?: o)
-                    val m = matcher.match(id?.lowercase(), name, manual)
-                    if (m == null) { walk(o, key, depth + 1); continue }
-                    val q = (o.num("quantity", "count", "qty", "amount") ?: inner?.num("quantity", "count") ?: 1.0).toInt().coerceIn(1, Limits.MAX_QTY)
-                    val sec = out.getOrPut(key) { LinkedHashMap() }
-                    sec[m] = (sec[m] ?: 0) + q
+                is JsonArray -> e.take(20).forEach { addMods(weapon, it, depth + 1) }
+                is JsonObject -> {
+                    val m = matchOf(e)
+                    if (m != null) { val w = mods.getOrPut(weapon) { LinkedHashMap() }; w[m.first] = (w[m.first] ?: 0) + 1 }
+                    else for ((_, v) in e) if (v is JsonArray || v is JsonObject) addMods(weapon, v, depth + 1)
                 }
-                is JsonObject -> for ((k, v) in e) if (k != "meta" && (v is JsonArray || v is JsonObject)) walk(v, k, depth + 1)
                 else -> {}
             }
         }
-        walk(root(body), "", 0)
-        return out.filterValues { it.isNotEmpty() }
+        fun walk(e: JsonElement?, sec: String?, depth: Int) {
+            if (e == null || depth > 6) return
+            when (e) {
+                is JsonArray -> e.take(200).forEach { walk(it, sec, depth + 1) }
+                is JsonObject -> {
+                    val m = matchOf(e)
+                    if (m == null) {
+                        for ((k, v) in e) {
+                            if (k == "meta" || (v !is JsonArray && v !is JsonObject)) continue
+                            if (k.lowercase() in MOD_KEYS) { lastWeapon?.let { addMods(it, v, 0) }; continue }
+                            walk(v, loadoutSection(k) ?: sec, depth + 1)
+                        }
+                        return
+                    }
+                    val (id, q) = m
+                    val section = sectionFor(sec, id)
+                    val map = secs.getOrPut(section) { LinkedHashMap() }
+                    map[id] = (map[id] ?: 0) + q
+                    if (section == "Weapons") {
+                        lastWeapon = id
+                        for ((k, v) in e) if (k.lowercase() in MOD_KEYS) addMods(id, v, 0)
+                        (e["item"] as? JsonObject)?.let { inner -> for ((k, v) in inner) if (k.lowercase() in MOD_KEYS) addMods(id, v, 0) }
+                    }
+                }
+                else -> {}
+            }
+        }
+        walk(root(body), null, 0)
+        val ordered = LinkedHashMap<String, Map<String, Int>>()
+        for (k in LOADOUT_ORDER) secs[k]?.takeIf { it.isNotEmpty() }?.let { ordered[k] = it }
+        for ((k, v) in secs) if (k !in ordered && v.isNotEmpty()) ordered[k] = v
+        return Loadout(ordered, mods.filterValues { it.isNotEmpty() })
     }
 
+    /**
+     * Player name (the ARC Tracker username) and game level from the profile. The game level is
+     * read first (playerLevel, player.level, game.level, stats.level); a plain top-level "level" is
+     * often ARC Tracker's own site level, so it is used only when nothing else is there.
+     */
     fun profile(body: String): Pair<String?, Int?> {
         val r = root(body) as? JsonObject ?: return null to null
         val o = (r["profile"] as? JsonObject) ?: (r["user"] as? JsonObject) ?: r
         val name = o.str("username", "name", "displayName", "display_name", "embarkName", "embark_name", "playerName")?.let { Limits.name(it).take(40) }
-        val level = o.num("level", "playerLevel", "player_level")?.toInt()?.takeIf { it in 0..999 }
+        fun lvl(x: Double?) = x?.toInt()?.takeIf { it in 1..999 }
+        val nested = listOf("player", "game", "gameProfile", "game_profile", "stats", "progress")
+        val level = lvl(o.num("playerLevel", "player_level", "gameLevel", "game_level", "characterLevel"))
+            ?: nested.firstNotNullOfOrNull { k -> (o[k] as? JsonObject ?: r[k] as? JsonObject)?.let { lvl(it.num("level", "playerLevel", "player_level")) } }
+            ?: lvl(o.num("level"))
         return name to level
     }
 

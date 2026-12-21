@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.stashopt.core.AppState
 import app.stashopt.core.GameData
+import app.stashopt.core.UserSync
 
 /** Stash value and overflow, like ARC Tracker's stash header. Value = game value of every item counted. */
 @Composable
@@ -26,10 +27,13 @@ fun StashSummary(d: GameData, s: AppState, modifier: Modifier = Modifier) {
         color = if (s.arcOverflow > 0) Warn else MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
 }
 
-private val SECTION_NAMES = mapOf("equipment" to "Equipment", "weapons" to "Weapons", "backpack" to "Backpack", "quick_use" to "Quick use",
-    "quickuse" to "Quick use", "quickUse" to "Quick use", "safe_pocket" to "Safe pocket", "safePocket" to "Safe pocket", "augment" to "Augment", "shield" to "Shield")
+/** Section names saved before 2.2 used raw keys (quick_use); 2.2 saves game names. */
+private fun sectionName(sec: String) = UserSync.loadoutSection(sec) ?: sec.replace('_', ' ').replaceFirstChar { it.uppercase() }
 
-/** The loadout ARC Tracker read at the last sync: a folded card with one row of icons per section. */
+/** A weapon's tier from its name ("Renegade IV" -> "IV"), or null. */
+private fun tierOf(name: String?): String? = name?.substringAfterLast(' ')?.takeIf { it in setOf("I", "II", "III", "IV") }
+
+/** The loadout ARC Tracker read at the last sync, laid out as the game's loadout screen: weapons with their attachments, then equipment, backpack, quick use, safe pocket. */
 @Composable
 fun LoadoutCard(d: GameData, s: AppState, modifier: Modifier = Modifier) {
     if (s.loadout.isEmpty()) return
@@ -46,9 +50,32 @@ fun LoadoutCard(d: GameData, s: AppState, modifier: Modifier = Modifier) {
         }
         if (open) Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
             for ((sec, items) in s.loadout) {
-                Text(SECTION_NAMES[sec] ?: sec.replace('_', ' ').replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
-                TileRow(d, items, width = 48.dp, showNames = false)
+                val name = sectionName(sec)
+                Text(name.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+                if (name == "Weapons") Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for ((id, q) in items) WeaponRow(d, id, q, s.loadoutMods[id].orEmpty())
+                } else TileRow(d, items, width = 48.dp, showNames = false)
+            }
+        }
+    }
+}
+
+/** One gun as the game shows it: its tile with the tier badge, name, and its attachments as small tiles beside it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeaponRow(d: GameData, id: String, qty: Int, mods: Map<String, Int>) {
+    val item = d.byId[id]
+    Row(verticalAlignment = Alignment.Top) {
+        ItemTile(d, id, qty.takeIf { it > 1 }, width = 64.dp, showName = false, note = tierOf(item?.n))
+        Column(Modifier.padding(start = 12.dp).weight(1f)) {
+            Text(item?.n ?: id, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            if (mods.isEmpty()) Text("No attachments", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else {
+                Spacer(Modifier.height(4.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for ((m, n) in mods) ItemTile(d, m, n.takeIf { it > 1 }, width = 36.dp, showName = false)
+                }
             }
         }
     }

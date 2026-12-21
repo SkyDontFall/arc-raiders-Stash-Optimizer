@@ -200,15 +200,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * storage plan, one entry per piece.
      */
     fun setOwnedQty(id: String, n: Int) = change(if (n > 0) "Owned: $n" else null) { s ->
-        val q = n.coerceIn(0, 50)
-        val g = data.value?.goalById?.get(id)
-        val known = g?.item?.let { item -> FurnitureCatalog.pieces.firstOrNull { it.uid == item.replace('-', '_') } }
-        val furn = if (known == null) s.furn else {
-            val base = known.uid + "_own"
-            s.furn.filterNot { it.uid == base || it.uid.startsWith(base + "_") } + (0 until q).map { i -> known.copy(uid = if (i == 0) base else base + "_" + (i + 1)) }
-        }
-        val st = if (q > 0) GoalStates.set(s, id, GoalState.NONE) else s
-        st.copy(owned = if (q > 0) s.owned + id else s.owned - id, ownedQty = if (q > 1) s.ownedQty + (id to q) else s.ownedQty - id, furn = furn)
+        OutpostSync.withOwnedQty(s, id, n, data.value?.goalById?.get(id)?.item)
     }
     /** First-run shortcut: the starter pieces from the Outpost Migration count as owned. */
     fun ownStarters() = change("Starter furniture marked as owned") { s ->
@@ -514,9 +506,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val progressNote = MutableStateFlow<String?>(null)
     private var lastProgressRaw: Map<String, String> = emptyMap()
 
+    /** Outpost sync: a problem to show on the Outpost tab, and whether the share code card is needed (private read refused). */
+    val outpostNote = MutableStateFlow<String?>(null)
+    val outpostNeedsCode = MutableStateFlow(false)
+
+    /** Saves the public Outpost share code (blank clears it) and reads the Outpost from it. */
+    fun setOutpostCode(text: String) = viewModelScope.launch {
+        if (text.isNotBlank() && OutpostSync.code(text) == null) { say("An Outpost code is 8 letters and numbers, like XFCUESZG."); return@launch }
+        busy.value = "Reading your Outpost…"
+        val r = repo.setOutpostCode(text)
+        outpostNote.value = r.note
+        outpostNeedsCode.value = r.needsCode
+        if (r.note == null && text.isNotBlank()) say("Outpost synced from ARC Tracker")
+        busy.value = null
+    }
+
     private suspend fun syncProgressNow() {
         val r = repo.syncProgress()
         lastProgressRaw = r.raw
+        outpostNote.value = r.outpostNote
+        outpostNeedsCode.value = r.outpostNeedsCode
         progressNote.value = if (r.missingScopes.isEmpty()) null
             else "To fill in ${r.missingScopes.joinToString(", ") { it.lowercase() }} automatically, make a new ARC Tracker API key with those ticked too."
     }

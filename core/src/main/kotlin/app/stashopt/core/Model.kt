@@ -174,6 +174,15 @@ data class AppState(
     val loadout: Map<String, Map<String, Int>> = emptyMap(),
     /** Outpost furniture goal ids (f_...) to how many the user owns, when more than one. */
     val ownedQty: Map<String, Int> = emptyMap(),
+    /** Loadout weapon item id to its attachments (item id to count), from the last sync. */
+    val loadoutMods: Map<String, Map<String, Int>> = emptyMap(),
+    /** Furniture counts the last Outpost sync read (f_ id to count); a hand edit wins until these change. */
+    val furnSynced: Map<String, Int> = emptyMap(),
+    /** Share code of the user's public Outpost on arctracker.io, when they pasted one (route B). */
+    val outpostCode: String = "",
+    /** Where the Outpost last synced from: "me" (private, /api/me/outpost), "code" (public share) or "". */
+    val outpostFrom: String = "",
+    val outpostStats: OutpostStats? = null,
 )
 
 enum class Kind(val label: String) {

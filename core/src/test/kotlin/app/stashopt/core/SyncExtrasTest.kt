@@ -27,10 +27,50 @@ class SyncExtrasTest {
     @Test fun loadoutSections() {
         val body = """{"data":{"equipment":[],"backpack":[{"id":"bandage","name":"Bandage","count":5},{"id":"medium_ammo","name":"Medium Ammo","count":80},{"id":"medium_ammo","name":"Medium Ammo","count":80}],
             "quick_use":[{"item":{"id":"bandage","name":"Bandage"},"quantity":3}]}}"""
-        val l = UserSync.loadout(body, Matcher(items))
-        assertEquals(mapOf("bandage" to 5, "medium-ammo" to 160), l["backpack"])
-        assertEquals(mapOf("bandage" to 3), l["quick_use"])
-        assertNull(l["equipment"])
+        val l = UserSync.loadout(body, Matcher(items)).sections
+        assertEquals(mapOf("bandage" to 5, "medium-ammo" to 160), l["Backpack"])
+        assertEquals(mapOf("bandage" to 3), l["Quick use"])
+        assertNull(l["Equipment"])
+    }
+
+    private val gear = items + listOf(
+        GameItem("renegade-iv", "Renegade IV", "Weapon"),
+        GameItem("extended-medium-mag-ii", "Extended Medium Mag II", "Modification"),
+        GameItem("vertical-grip-ii", "Vertical Grip II", "Modification"),
+        GameItem("looting-mk-3-survivor", "Looting Mk. 3 (Survivor)", "Augment"),
+        GameItem("medium-shield", "Medium Shield", "Shield"),
+        GameItem("vita-spray", "Vita Spray", "Quick Use"),
+    )
+
+    /** Shaped like R's report: equipped slots as single objects, the gun's attachments nested in it. */
+    @Test fun loadoutSingleSlotsAndAttachments() {
+        val body = """{"data":{
+            "weapons":{"primary":{"item":{"id":"renegade_iv","name":"Renegade IV"},"attachments":[{"id":"extended_medium_mag_ii","name":"Extended Medium Mag II"},{"item":{"id":"vertical_grip_ii"}}]},"secondary":null},
+            "augment":{"id":"looting_mk3_survivor","name":"Looting Mk. 3 (Survivor)"},
+            "shield":{"id":"medium_shield","name":"Medium Shield"},
+            "backpack":[{"id":"medium_ammo","quantity":80}],
+            "quickItems":[{"id":"bandage","quantity":5}],
+            "safePocket":[{"id":"vita_spray","quantity":1}]},"meta":{}}"""
+        val l = UserSync.loadout(body, Matcher(gear)) { id -> gear.firstOrNull { it.id == id }?.t }
+        assertEquals(listOf("Weapons", "Equipment", "Backpack", "Quick use", "Safe pocket"), l.sections.keys.toList())
+        assertEquals(mapOf("renegade-iv" to 1), l.sections["Weapons"])
+        assertEquals(mapOf("looting-mk-3-survivor" to 1, "medium-shield" to 1), l.sections["Equipment"])
+        assertEquals(mapOf("extended-medium-mag-ii" to 1, "vertical-grip-ii" to 1), l.mods["renegade-iv"])
+        assertNull(l.sections["attachments"])
+    }
+
+    /** As the ARC Tracker MCP shows it: flat arrays per section. */
+    @Test fun loadoutFlatArrays() {
+        val body = """{"data":{"equipment":[{"id":"looting_mk3_survivor","count":1},{"id":"medium_shield","count":1}],"weapons":[{"id":"renegade_iv","count":1}],"safe_pocket":[{"id":"vita_spray","count":1}]}}"""
+        val l = UserSync.loadout(body, Matcher(gear)).sections
+        assertEquals(listOf("Weapons", "Equipment", "Safe pocket"), l.keys.toList())
+    }
+
+    @Test fun profilePrefersGameLevel() {
+        assertEquals("TestRaider" to 75, UserSync.profile("""{"data":{"username":"TestRaider","level":1,"playerLevel":75}}"""))
+        assertEquals("TestRaider" to 75, UserSync.profile("""{"data":{"username":"TestRaider","level":1,"player":{"level":75}}}"""))
+        assertEquals("TestRaider" to 12, UserSync.profile("""{"data":{"username":"TestRaider","level":12}}"""))
+        assertEquals("TestRaider" to null, UserSync.profile("""{"data":{"username":"TestRaider","level":0}}"""))
     }
 
     @Test fun amplifiedIsLegendaryAndPerksSplit() {
