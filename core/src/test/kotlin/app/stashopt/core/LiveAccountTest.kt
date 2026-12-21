@@ -1,0 +1,68 @@
+package app.stashopt.core
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+
+/**
+ * R's live account through ARC Tracker's public API with R's own keys (2026-12-21 11:40 UTC, game
+ * read 00:37 UTC): every user endpoint the app syncs from, run through the same parsers the app uses.
+ * Fixtures: core/src/test/resources/live-2026-12-21 (user id removed).
+ */
+class LiveAccountTest {
+    private val d = GameDataBuilder.decode(File("../app/src/main/assets/gamedata.json").readText())
+    private val m = Matcher(d.items)
+    private fun r(n: String) = javaClass.getResource("/live-2026-12-21/$n.json")!!.readText()
+
+    @Test fun stashAllPagesMatch() {
+        val pages = (1..8).map { ArcTrackerParser.parse(r("stash-$it"), it, 50) }
+        assertTrue(pages.dropLast(1).all { it.hasMore }); assertFalse(pages.last().hasMore)
+        val entries = pages.flatMap { it.entries }
+        assertEquals(372, entries.size + pages.sumOf { it.skippedResearch })
+        val unmatched = entries.filter { m.match(it.id, it.name) == null }.map { it.name ?: it.id }
+        println("STASH stacks=${entries.size} research=${pages.sumOf { it.skippedResearch }} capacity=${pages.first().capacity} used=${pages.first().used} unmatched=$unmatched")
+        // Known gap (2.3 follow-up): ARC Tracker sends data.slots {used: 372, max: 388}; the parser looks for
+        // a number under "slots", so capacity and used come back null and stash size falls back to the stash level.
+        assertNull(pages.first().capacity)
+        // data.overflow is a list, not a count: here 15 researched weapon perks (Magazine Geometry 101...). The
+        // parser wants a number (overflow stays null) and looks for perks as type "Research" items (none), so
+        // perks don't sync from this response. Known gap, 2.3 follow-up.
+        assertNull(pages.first().overflow)
+        assertTrue(pages.all { it.research.isEmpty() })
+        assertEquals(emptyList<String>(), unmatched)
+    }
+
+    @Test fun workshopLevels() {
+        val lv = Workshop.parseUserHideout(r("hideout"), d.stations)!!
+        println("HIDEOUT $lv stash=${Workshop.userModuleLevel(r("hideout"), "stash")}")
+        for (st in listOf("equipment_bench", "explosives_bench", "med_station", "refiner", "utility_bench")) assertEquals(st, 3, lv[st])
+        assertEquals(4, lv["weapon_bench"]); assertEquals(4, lv["research_station"]); assertEquals(5, lv["scrappy"])
+        assertEquals(12, Workshop.userModuleLevel(r("hideout"), "stash"))
+    }
+
+    @Test fun questsProjectsBlueprints() {
+        val qDone = UserSync.doneQuests(r("quests_filter_completed"), d.goals, assumeDone = true)
+        val pDone = UserSync.doneProjectPhases(r("projects"), d.goals)
+        val (learned, bpGoals) = UserSync.learnedBlueprints(r("blueprints_learned"), d, m, assumeLearned = true)
+        val prog = UserSync.questProgress(r("quests_filter_incomplete"), d.goals)
+        println("QUESTS done goals=${qDone.size} $qDone")
+        println("PROJECTS done phases=${pDone.size}")
+        println("BLUEPRINTS learned items=${learned.size} goals=${bpGoals.size}")
+        println("QUEST PROGRESS $prog")
+        // 90 learned; 12 weapon blueprints (Anvil, Aphelion... ) don't match because MetaForge names weapons by tier
+        // ("Anvil I"); the parser ignores targetItemId. Known gap, 2.3 follow-up.
+        assertEquals(79, learned.size)
+        assertEquals(10, qDone.size)
+        // The incomplete-quests endpoint lists quests with completed:false only, no objective counts.
+        assertTrue(prog.isEmpty())
+    }
+
+    @Test fun loadoutAndProfile() {
+        val lo = UserSync.loadout(r("loadout"), m) { id -> d.byId[id]?.t }
+        println("LOADOUT ${lo.sections} mods=${lo.mods}")
+        val (name, level) = UserSync.profile(r("profile"))
+        println("PROFILE name=$name level=$level")
+        assertEquals("TestRaider", name)
+        assertTrue(lo.sections.values.sumOf { it.size } >= 10)
+    }
+}

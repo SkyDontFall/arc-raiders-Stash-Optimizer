@@ -63,6 +63,7 @@ MetaForge: items, prices, recipes, icons.
 - User endpoint parsers (quests/projects/blueprints/profile) are unverified against live responses (docs give no field names). Check Debug screen after a sync; adjust UserSync.
 - No UI tests: Robolectric needs gcp.mirrors.maven.org (blocked here) and no KVM for an emulator. Core logic is unit-tested; screens checked by build only plus a slow software emulator when possible.
 - Quest needs: MetaForge's quest data (the app's source) has no item list for 14 of R's 21 open item quests that ARC Tracker lists (Clean Hands, Nothing Ventured, Wires Crossed...), found in the 2.2 real-account check (RealAccountTest.wishlistShoppingMatchesArcTrackerNeeds). Logged in docs/PLAN-2.2.md follow-ups; not fixed.
+- Live check 2026-12-21 (LiveAccountTest, R's keys): stash slots {used,max} and overflow list (= researched perks) not parsed; 12 weapon blueprints unmatched (tier names, targetItemId ignored); profile playerLevel is 1 (game 75); incomplete quests carry no objective counts; /api/me/* needs the website's X-ArcTracker-Client header, so Outpost route A and designs never sync. Listed in docs/PLAN-2.2.md for the next plan.
 - Drop rates: no public ARC Tracker drop-rate endpoint, so the shopping list shows MetaForge loot areas and links to ARC Tracker's item page for rates by map.
 - Good/Warn colours are fixed; on the Light theme they are lower contrast than on dark ones.
 - Fixed in 2.0: Plan tab opening Storage (tabs never stack: switchTab); Done chip with no visible effect (one goal state).

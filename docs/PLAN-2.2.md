@@ -227,3 +227,17 @@ One build, released as 2.2.0 with a GitHub Release (signed APK, notes, checksum)
 - Drop rates: ARC Tracker has no public drop-rate endpoint (the connector has them, the app's API key does not). The shopping list shows where to look from MetaForge's loot areas (“Look in Exodus areas”, “Dropped by ARC machines”) and an ↗ button that opens the item on arctracker.io with its drop rates by map. A real best-map hint waits for an ARC Tracker endpoint.
 - Station icons (R, 2026-12-21: “soft edges when the original has sharp edges”): redrawn from exact shapes fitted to the game picture (tools/station-icons), shipped in 2.2.0.
 - Real-account check: R's 21 open item quests from ARC Tracker's Needed Items vs the app. The 7 quests the app knows match item for item and the Wishlist's shopping list gives the same counts (15 Wires, 1 Leaper Pulse Unit). **Follow-up for the next plan:** 14 quests (Clean Hands, Sizing Things Up, Nothing Ventured, Taking Stock, Belly of the Beast, A Prime Specimen, Bait Fetch Blast, Bombing Run, Combat Recon, Nothing Gained, Ruins and Reverberations, Settled in Full, Tracks of the Beast, Wires Crossed) have no item list in MetaForge's quest data, so the app can't plan for them. Fix idea: take quest needs from ARC Tracker (user quests endpoint or a bundled ARC Tracker quest snapshot). Not implemented until R says so.
+
+## Live check with R's own keys (2026-12-21 11:40 UTC)
+
+R's keys added as a network secret; every user endpoint called live and run through the app's parsers (LiveAccountTest, fixtures in core/src/test/resources/live-2026-12-21). All 106 core tests pass.
+
+Works: stash (all 8 pages, 372 stacks, every item matched), workshop levels (all 9 stations + stash level 12), completed quests (10 goals), project phases (26), loadout (gun with tier and 3 attachments, shield, augment, backpack, quick use, safe pocket), profile name.
+
+Follow-ups for the next plan (not implemented until R says so):
+1. **Stash size and slots used not read.** ARC Tracker sends `data.slots {used, max}` (372 of 388); the parser looks for a plain number, so both come back empty and stash size falls back to the stash level.
+2. **Perks and overflow.** `data.overflow` is a list (here 15 researched weapon perks), not a count. The app reads neither: the overflow count stays empty and perks don't sync from it.
+3. **12 weapon blueprints don't match** (Anvil, Aphelion, Bettina, Bobcat, Burletta, Hullcracker, Il Toro, Osprey, Tempest, Torrente, Venator, Vulcano): MetaForge names weapons by tier (“Anvil I”). The response has `targetItemId`, which the parser ignores.
+4. **Game level:** the public API's `playerLevel` is 1 for R (game: 75). No public endpoint has the real level.
+5. **Quest objectives:** the incomplete-quests endpoint has no objective counts, so “a/b objectives” never shows from a real sync.
+6. **Private routes:** `/api/me/outpost` and `/api/me/progress` refuse the app (“X-ArcTracker-Client is missing”, website-only). Outpost sync works only through a public share code; designs can't sync.
