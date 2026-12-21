@@ -1,6 +1,6 @@
 # Plan 2.3: sync fixes from the live check
 
-Status: draft, waiting for R's approval (2026-12-21). Living copy: https://claude.ai/artifact/Km14FYECP6NJYrivZx2drM (private to R). This file is the repo copy.
+Status: approved by R (2026-12-21), building; batch 1 done (2.3.0-preview1). Living copy: https://claude.ai/artifact/Km14FYECP6NJYrivZx2drM (private to R). This file is the repo copy.
 
 Source: the live check with R's own ARC Tracker keys (docs/PLAN-2.2.md, LiveAccountTest) and the 2.2 Wishlist check (14 quests with no item list). Weights: S = 1, M = 2, L = 3. Total 11.
 
@@ -18,7 +18,7 @@ Source: the live check with R's own ARC Tracker keys (docs/PLAN-2.2.md, LiveAcco
 
 | Batch | Items | Weight | Theme | Status |
 | --- | --- | --- | --- | --- |
-| 1 | 1, 2, 3 | 4 | Read what stash and blueprints already send | Waiting for approval |
+| 1 | 1, 2, 3 | 4 | Read what stash and blueprints already send | Done (2.3.0-preview1) |
 | 2 | 4, 5, 6 | 4 | Honest fallbacks | Waiting |
 | 3 | 7 + release 2.3.0 | 3 + release | New data source, release | Waiting |
 

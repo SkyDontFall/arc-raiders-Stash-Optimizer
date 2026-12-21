@@ -81,7 +81,7 @@ class MetaForgeClient(private val vault: KeyVault) {
 }
 
 data class StashResult(val entries: List<StashEntry>, val capacity: Int?, val rawFirstPage: String, val used: Int? = null,
-    val research: List<String> = emptyList(), val overflow: Int? = null)
+    val research: List<String> = emptyList(), val overflow: Int? = null, val overflowEntries: List<StashEntry>? = null)
 
 /** ARC Tracker: GET /api/v2/user/stash and /api/v2/user/hideout with keys; public game data without keys. */
 class ArcTrackerClient(private val vault: KeyVault) {
@@ -110,6 +110,7 @@ class ArcTrackerClient(private val vault: KeyVault) {
         var raw = ""
         val research = ArrayList<String>()
         var overflow: Int? = null
+        var overflowEntries: List<StashEntry>? = null
         for (page in 1..20) {
             val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/v2/user/stash")
                 .addQueryParameter("locale", "en").addQueryParameter("page", page.toString())
@@ -125,9 +126,10 @@ class ArcTrackerClient(private val vault: KeyVault) {
             used = used ?: p.used
             research += p.research
             overflow = overflow ?: p.overflow
+            overflowEntries = overflowEntries ?: p.overflowEntries
             if (!p.hasMore) break
         }
-        return StashResult(all, cap, raw, used, research, overflow)
+        return StashResult(all, cap, raw, used, research, overflow, overflowEntries)
     }
 
     class MissingKeys : Exception()

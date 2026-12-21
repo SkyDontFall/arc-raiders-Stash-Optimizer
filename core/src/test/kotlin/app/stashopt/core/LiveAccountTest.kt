@@ -21,14 +21,16 @@ class LiveAccountTest {
         assertEquals(372, entries.size + pages.sumOf { it.skippedResearch })
         val unmatched = entries.filter { m.match(it.id, it.name) == null }.map { it.name ?: it.id }
         println("STASH stacks=${entries.size} research=${pages.sumOf { it.skippedResearch }} capacity=${pages.first().capacity} used=${pages.first().used} unmatched=$unmatched")
-        // Known gap (2.3 follow-up): ARC Tracker sends data.slots {used: 372, max: 388}; the parser looks for
-        // a number under "slots", so capacity and used come back null and stash size falls back to the stash level.
-        assertNull(pages.first().capacity)
-        // data.overflow is a list, not a count: here 15 researched weapon perks (Magazine Geometry 101...). The
-        // parser wants a number (overflow stays null) and looks for perks as type "Research" items (none), so
-        // perks don't sync from this response. Known gap, 2.3 follow-up.
+        // ARC Tracker sends data.slots {used: 372, max: 388} (read since 2.3).
+        assertEquals(388, pages.first().capacity)
+        assertEquals(372, pages.first().used)
+        // data.overflow is a list, not a count: here 15 researched weapon perks (Magazine Geometry 101...).
+        // Since 2.3 they mark their perk goals researched and leave no real overflow.
         assertNull(pages.first().overflow)
-        assertTrue(pages.all { it.research.isEmpty() })
+        val (perks, real) = ArcTrackerParser.splitOverflow(pages.first().overflowEntries!!, d)
+        println("OVERFLOW perks=${perks.size} real=$real")
+        assertEquals(15, perks.size)
+        assertEquals(0, real)
         assertEquals(emptyList<String>(), unmatched)
     }
 
@@ -49,9 +51,9 @@ class LiveAccountTest {
         println("PROJECTS done phases=${pDone.size}")
         println("BLUEPRINTS learned items=${learned.size} goals=${bpGoals.size}")
         println("QUEST PROGRESS $prog")
-        // 90 learned; 12 weapon blueprints (Anvil, Aphelion... ) don't match because MetaForge names weapons by tier
-        // ("Anvil I"); the parser ignores targetItemId. Known gap, 2.3 follow-up.
-        assertEquals(79, learned.size)
+        // 90 learned; weapons match their tier I item since 2.3 (Anvil -> Anvil I).
+        assertTrue("anvil-i" in learned && "il-toro-i" in learned && "aphelion-rifle" in learned)
+        assertEquals(90, learned.size)
         assertEquals(10, qDone.size)
         // The incomplete-quests endpoint lists quests with completed:false only, no objective counts.
         assertTrue(prog.isEmpty())

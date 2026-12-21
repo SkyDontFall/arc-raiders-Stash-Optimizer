@@ -8,8 +8,10 @@ data class StashPage(
     val entries: List<StashEntry>, val capacity: Int?, val hasMore: Boolean, val skippedResearch: Int, val used: Int? = null,
     /** Ids of Research-type entries: perks the player has researched (they take no slot). */
     val research: List<String> = emptyList(),
-    /** Stacks in overflow, when ARC Tracker says. */
+    /** Stacks in overflow, when ARC Tracker gives a count. */
     val overflow: Int? = null,
+    /** What ARC Tracker lists under overflow (2.3: researched weapon perks show up here), null when it sends no list. */
+    val overflowEntries: List<StashEntry>? = null,
 )
 
 /**
@@ -20,6 +22,21 @@ object ArcTrackerParser {
     /** Perk research ids from the stash (compact_combustion_charges) -> their Research goal ids (r_compact-combustion-charges). */
     fun perkGoals(research: Collection<String>, d: GameData): Set<String> =
         research.map { "r_" + it.replace('_', '-') }.filter { d.goalById[it]?.k == "perk" }.toSet()
+
+    /**
+     * ARC Tracker's overflow list mixes researched perks (no slot, live check 2026-12-21: all 15 were
+     * perks) with real items. Returns the perk goals it marks researched and how many real stacks are left.
+     */
+    fun splitOverflow(entries: List<StashEntry>, d: GameData): Pair<Set<String>, Int> {
+        val perks = HashSet<String>(); var real = 0
+        for (e in entries) {
+            val g = e.id?.let { perkGoals(listOf(it), d) }.orEmpty()
+            if (g.isNotEmpty()) perks += g
+            else if (e.type.equals("Research", ignoreCase = true)) Unit
+            else real++
+        }
+        return perks to real
+    }
 
     private fun JsonObject.str(vararg ks: String): String? = ks.firstNotNullOfOrNull { k -> (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content }
     private fun JsonObject.num(vararg ks: String): Double? = ks.firstNotNullOfOrNull { k -> (this[k] as? JsonPrimitive)?.let { it.doubleOrNull ?: (if (it.isString) it.content.toDoubleOrNull() else null) } }
@@ -50,10 +67,12 @@ object ArcTrackerParser {
         val meta = root["meta"] as? JsonObject
         val totals = dataObj?.obj("totals") ?: root.obj("totals") ?: meta?.obj("totals")
         val stashObj = dataObj?.obj("stash")
-        val capRaw = dataObj?.num("capacity", "stashSize", "stash_size", "slots", "maxSlots")
+        // ARC Tracker (live, 2026-12-21): "slots": {"used": 372, "max": 388}.
+        val slotsObj = dataObj?.obj("slots")
+        val capRaw = slotsObj?.num("max", "capacity", "total") ?: dataObj?.num("capacity", "stashSize", "stash_size", "slots", "maxSlots")
             ?: totals?.num("capacity", "slots", "maxSlots", "max_slots") ?: stashObj?.num("capacity") ?: meta?.num("capacity")
         val capacity = capRaw?.takeIf { it.isFinite() && it >= 1 }?.let { Limits.slots(it) }
-        val usedRaw = totals?.num("stacks", "usedSlots", "used_slots", "used", "slotsUsed")
+        val usedRaw = slotsObj?.num("used", "inUse") ?: totals?.num("stacks", "usedSlots", "used_slots", "used", "slotsUsed")
             ?: dataObj?.num("usedSlots", "used_slots", "slotsUsed") ?: stashObj?.num("used", "usedSlots", "stacks")
             ?: meta?.num("usedSlots", "used_slots")
         val used = usedRaw?.takeIf { it.isFinite() && it >= 0 }?.let { kotlin.math.floor(it).toInt().coerceAtMost(Limits.MAX_SLOTS * 3) }
@@ -64,6 +83,12 @@ object ArcTrackerParser {
         val hasNext = pag?.bool("hasNextPage", "has_more", "hasMore")
             ?: pag?.num("totalPages", "total_pages", "last_page")?.let { page < it }
             ?: (items.size >= perPage)
-        return StashPage(entries, capacity, hasNext && items.isNotEmpty(), skipped, used, research, overflow)
+        val overflowList = (dataObj?.get("overflow") as? JsonArray)?.take(500)?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val id = o.str("id", "itemId", "item_id")?.lowercase()?.takeIf { Limits.validId(it) }
+            val name = o.str("name", "itemName")?.let { Limits.name(it) }?.takeIf { it.isNotEmpty() }
+            if (id == null && name == null) null else StashEntry(id, name, o.str("type", "item_type", "itemType")?.let { Limits.name(it) }, Limits.qty(o.num("quantity", "count", "qty") ?: 1.0))
+        }
+        return StashPage(entries, capacity, hasNext && items.isNotEmpty(), skipped, used, research, overflow, overflowList)
     }
 }

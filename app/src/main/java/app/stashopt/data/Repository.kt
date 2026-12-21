@@ -301,8 +301,10 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     suspend fun fetchStash(profile: String = vault.active): Synced = withContext(Dispatchers.IO) {
         val r = arcTracker.fetchStash(profile)
-        val perks = _data.value?.let { ArcTrackerParser.perkGoals(r.research, it) } ?: emptySet()
-        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage, r.used, SyncExtras(perks, r.overflow))
+        val d = _data.value
+        val split = if (d != null && r.overflowEntries != null) ArcTrackerParser.splitOverflow(r.overflowEntries, d) else null
+        val perks = (d?.let { ArcTrackerParser.perkGoals(r.research, it) } ?: emptySet()) + split?.first.orEmpty()
+        Synced(reviewRows(r.entries.map { (it.id to it.name) to it.qty }), r.capacity, r.rawFirstPage, r.used, SyncExtras(perks, r.overflow ?: split?.second))
     }
 
     /**

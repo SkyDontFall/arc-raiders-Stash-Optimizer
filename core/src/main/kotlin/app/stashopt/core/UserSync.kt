@@ -111,7 +111,15 @@ object UserSync {
             research[bare]?.let { goals += it.id }
             val nm = name?.replace(Regex("(?i)\\s*blueprint\\s*$"), "")
             val idm = id?.replace(Regex("[_-]?blueprint$"), "")
-            matcher.match(idm, nm)?.let { items += it }
+            // targetItemId names what it makes; weapons are crafted at tier I, which MetaForge names "Anvil I" (live check 2026-12-21).
+            val target = o.str("targetItemId", "target_item_id", "targetId")
+            val hit = matcher.match(idm, nm)?.takeIf { d.byId[it]?.t != "Blueprint" }
+                ?: target?.let { t -> matcher.match(t, null) }?.takeIf { d.byId[it]?.t != "Blueprint" }
+                ?: nm?.let { n -> matcher.match(null, "$n I") }
+                ?: target?.let { t -> matcher.match(t + "_i", null) }
+                // Untiered weapons carry a word more in MetaForge ("Aphelion" -> "Aphelion Rifle").
+                ?: nm?.let { n -> val k = Matcher.norm(n) + " "; d.items.filter { it.t == "Weapon" && !it.rc.isNullOrEmpty() && Matcher.norm(it.n).startsWith(k) }.minByOrNull { it.n.length }?.id }
+            hit?.let { items += it }
         }
         return items to goals
     }
