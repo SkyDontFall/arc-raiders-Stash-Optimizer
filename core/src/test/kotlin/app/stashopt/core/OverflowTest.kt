@@ -75,6 +75,20 @@ class OverflowTest {
         assertEquals(1, opt.used(s.inv))
     }
 
+    @Test fun roomStepOnlyWhenNeededAndFull() {
+        val opt = Optimizer(d)
+        // 1 slot used of 1, overflow holds 2 accelerators the starred project needs: free 1 slot.
+        val full = AppState(slots = 1, inv = mapOf("metal-parts" to 40), goals = setOf("p_stash"), overflow = mapOf("magnetic-accelerator" to 2), arcOverflow = 1)
+        val r = Overflow.room(full, opt.plan(full), opt)!!
+        assertEquals(1, r.stacks); assertEquals(0, r.free); assertEquals(1, r.toFree)
+        assertEquals(listOf("magnetic-accelerator"), r.needed)
+        assertFalse(r.planIsEnough)
+        // Room already free, nothing needed, or no overflow: no step.
+        assertNull(Overflow.room(full.copy(slots = 5), opt.plan(full.copy(slots = 5)), opt))
+        assertNull(Overflow.room(full.copy(goals = emptySet()), opt.plan(full.copy(goals = emptySet())), opt))
+        assertNull(Overflow.room(full.copy(overflow = emptyMap()), opt.plan(full.copy(overflow = emptyMap())), opt))
+    }
+
     @Test fun sanitizeKeepsValidOverflow() {
         val s = StateSanitizer.clean(AppState(overflow = mapOf("metal-parts" to 3, "bad id!" to 2, "chemicals" to 0)), d)
         assertEquals(mapOf("metal-parts" to 3), s.overflow)

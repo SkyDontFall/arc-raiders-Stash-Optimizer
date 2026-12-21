@@ -1,6 +1,6 @@
 # Plan 2.4: stash overflow
 
-Status: batch 1 done (2.4.0-preview1, 2026-12-21); batch 2 waits for R to say "next". Living copy: https://claude.ai/artifact/6YYx7C8n9fdwhPYs7btQTf (private to R). This file is the repo copy.
+Status: done, released as v2.4.0 (2026-12-21). Living copy: https://claude.ai/artifact/6YYx7C8n9fdwhPYs7btQTf (private to R). This file is the repo copy.
 
 Source: R, 2026-12-21: "The stash overflow data isn't handled or taken into consideration anywhere. This needs to be accounted for. Remember that the user can't change the data in it so it only works as a future step when the item becomes accessible."
 
@@ -27,23 +27,15 @@ Overflow items are **read-only and not usable yet**. The player can't sell, recy
 
 Total 5.
 
-## Batches
-
-| Batch | Items | Weight | Theme | Status |
-| --- | --- | --- | --- | --- |
-| 1 | 1, 2, 3 | 4 | Read overflow and count it as a future step | Done (2.4.0-preview1) |
-| 2 | 4 + release 2.4.0 | 1 + release | Today step, release | Not started |
-
-Each batch: tests, live check with R's account (raw stash response through the parser; overflow real items reported, or "none to check" if 0), push to main, signed preview APK; the final batch ships 2.4.0 with its Release.
-
 ## Answers from R (2026-12-21)
 
 - The game moves overflow into the stash on its own once there is room, so item 4 stays.
-- Overflow counts for quest hand-ins too (built that way in batch 1).
+- Overflow counts for quest hand-ins too (built that way).
 
-## Batch 1 result (2.4.0-preview1)
+## Result (v2.4.0)
 
 - Core: `Overflow.kt` (split need into have / waiting / short, goal counts), `AppState.overflow`, `splitOverflow` returns `OverflowSplit(perks, real)`, `Wishlist.allocate` hands overflow out top-down after the stash (`Progress.waiting`, `waitingOnly`, `withWaiting`; `ShopLine.waiting`). Optimizer untouched: overflow never takes slots or makes suggestions (test).
 - App: sync keeps matched overflow items; Wishlist ring has a lighter overflow part, "Waiting on overflow" instead of Ready, "In overflow" tiles; shopping list "N in overflow"; Goals rows "N more in overflow", materials "Waiting on overflow"; Stash header "N stacks in overflow ›" opens the read-only Overflow sheet; item sheet "+N in overflow".
-- Tests: all 116 core tests pass (7 new in OverflowTest).
-- Live check, R's account 2026-12-21 17:20 UTC (raw stash response): slots 372 / 388; overflow = the same 15 researched perks as the fixture, 0 real items. Parser: 15 perks, 0 real, so the new waiting logic could not be checked against real overflow items; covered by fixtures only.
+- Today (item 4): `Overflow.room` shows "Free N slots for overflow" when overflow holds an item a starred plan still needs and doesn't fit; it says whether the next steps free enough, and opens the Overflow sheet.
+- Tests: all 117 core tests pass (8 new in OverflowTest).
+- Live check, R's account 2026-12-21 17:20 UTC (raw stash response): slots 372 / 388; overflow = the same 15 researched perks as the fixture, 0 real items. Parser: 15 perks, 0 real, so the waiting logic and the Today step could not be checked against real overflow items; covered by fixtures only.

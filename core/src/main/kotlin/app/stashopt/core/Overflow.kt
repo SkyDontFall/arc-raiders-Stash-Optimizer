@@ -29,6 +29,25 @@ object Overflow {
         return Count(have, waiting, req.size)
     }
 
-    /** Names of the wishes an overflow item would go to. */
-    fun neededBy(s: AppState, d: GameData, id: String): List<String> = Wishlist.keptFor(s, d, id)
+    /**
+     * Room the stash needs before the game can move overflow in (R: it does so on its own once there
+     * is room). [stacks] = slots the overflow takes, [needed] = overflow items a plan still needs.
+     */
+    data class Room(val stacks: Int, val needed: List<String>, val free: Int, val freeAfter: Int) {
+        /** Slots to free now so all of the overflow fits. */
+        val toFree get() = (stacks - free).coerceAtLeast(0)
+        /** The plan's own steps (craft, move) leave enough room. */
+        val planIsEnough get() = freeAfter >= stacks
+    }
+
+    /** The "free N slots for overflow" step: only when the overflow doesn't fit and holds something a plan needs. */
+    fun room(s: AppState, p: Plan, opt: Optimizer): Room? {
+        if (s.overflow.isEmpty()) return null
+        val needed = s.overflow.keys.filter { (p.reserve[it] ?: 0) > (s.inv[it] ?: 0) }.sorted()
+        if (needed.isEmpty()) return null
+        val stacks = maxOf(s.arcOverflow, s.overflow.entries.sumOf { opt.slots(it.key, it.value) })
+        val free = (s.slots - p.usedNow).coerceAtLeast(0)
+        if (stacks <= free) return null
+        return Room(stacks, needed, free, (s.slots - p.usedAfter).coerceAtLeast(0))
+    }
 }

@@ -52,6 +52,7 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
     val recent by vm.recent.collectAsStateWithLifecycle()
     var sugg by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var overflowOpen by remember { mutableStateOf(false) }
     DisposableEffect(Unit) { onDispose { vm.clearRecent() } }
 
     if (s.inv.isEmpty()) Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -67,6 +68,8 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
             TodayHeader(s, p)
             WrongSizePrompt(s, p.usedNow) { go("outpost") }
             WishlistCard(d, s, Modifier.padding(top = 12.dp)) { saving = true }
+            val room = remember(d, s, p) { Overflow.room(s, p, Optimizer(d)) }
+            room?.let { OverflowRoomCard(d, it, Modifier.padding(top = 12.dp)) { overflowOpen = true } }
             val steps = nextSteps(vm, d, p)
             Spacer(Modifier.height(8.dp))
             CollapsibleSection("today.steps", "Next steps", count = steps.size.takeIf { it > 0 }?.toString()) {
@@ -88,6 +91,28 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
     sheet?.let { ItemSheet(d, it) { sheet = null } }
     sugg?.let { SuggestionSheet(vm, d, s, it) { sugg = null } }
     if (saving) WishlistSheet(vm, d, s) { saving = false }
+    if (overflowOpen) OverflowSheet(d, s) { overflowOpen = false }
+}
+
+/**
+ * Plan 2.4 item 4: the overflow holds something a plan needs and doesn't fit. The game moves it into
+ * the stash on its own once there is room, so the step is to free slots; the steps below do that.
+ */
+@Composable
+private fun OverflowRoomCard(d: GameData, r: Overflow.Room, modifier: Modifier = Modifier, open: () -> Unit) {
+    AppCard(modifier.clickable(onClick = open)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Free ${fmt(r.toFree)} slot${if (r.toFree == 1) "" else "s"} for overflow", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                val names = r.needed.map { d.byId[it]?.n ?: it }
+                Text("Your plans need ${names.take(2).joinToString(", ")}${if (names.size > 2) " and ${names.size - 2} more" else ""} from overflow. " +
+                    "The game moves it into your stash once there is room.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (r.planIsEnough) "The next steps free enough." else "The next steps aren't enough: sell or recycle a little more.",
+                    style = MaterialTheme.typography.bodySmall, color = if (r.planIsEnough) Good else Warn, modifier = Modifier.padding(top = 2.dp))
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Show overflow", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** A step done a moment ago: one line with its own Undo, until Today is left. */

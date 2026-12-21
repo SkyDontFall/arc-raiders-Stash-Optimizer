@@ -1,4 +1,4 @@
-# Stash Optimizer (version 2.3)
+# Stash Optimizer (version 2.4)
 
 An Android app for ARC Raiders that frees up stash space. It loads your stash from ARC Tracker (or a pasted
 list), then suggests what to craft, what to move into Outpost furniture, what to sell or recycle, and which
