@@ -54,7 +54,7 @@ fun OutpostScreen(vm: MainViewModel, openHelp: () -> Unit) {
         item {
             TipBanner("outpost", Modifier.padding(bottom = 8.dp), openHelp)
             if (synced) OutpostWorthCard(vm, s, Modifier.padding(bottom = 12.dp))
-            if (outpostNote != null || (needsCode && s.outpostCode.isEmpty())) OutpostCodeCard(vm, outpostNote, Modifier.padding(bottom = 12.dp))
+            if (outpostNote != null || s.outpostCode.isEmpty()) OutpostCodeCard(vm, outpostNote, Modifier.padding(bottom = 12.dp))
             CollapsibleSection("outpost.size", "Stash size", "${s.slots}") { StashSizeCard(vm, s) }
         }
         section(sx, "outpost.rooms", "Rooms", rooms, count = "${rooms.count { it.id in s.done } + 1} of ${rooms.size + 1}", itemKey = { it.id }) { g -> GoalRow(vm, d, s, g) }
@@ -170,7 +170,7 @@ private fun OutpostWorthCard(vm: MainViewModel, s: AppState, modifier: Modifier 
                     }
                 }
             }
-            val how = if (s.outpostFrom == "code") "public Outpost ${s.outpostCode}" else "ARC Tracker"
+            val how = if (s.outpostCode.isNotEmpty()) "public Outpost ${s.outpostCode}" else "ARC Tracker"
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("From $how · ${syncedAgo(o.at)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                 if (s.outpostFrom == "code") TextButton({ vm.setOutpostCode("") }) { Text("Stop syncing") }
@@ -187,21 +187,31 @@ private fun fmtShortL(n: Long): String = when {
 }
 
 /**
- * Route B: ARC Tracker didn't hand over the Outpost with the API key, so the user publishes it once
- * on arctracker.io and pastes its 8-letter code. Says plainly that a public Outpost can be browsed.
+ * The one way to sync the Outpost: ARC Tracker shares an Outpost with apps only once it is public,
+ * through its 8-letter code. Three numbered steps, a field with Paste, and plain words that anyone
+ * with the code can look around.
  */
 @Composable
 private fun OutpostCodeCard(vm: MainViewModel, note: String?, modifier: Modifier = Modifier) {
     var code by rememberSaveable { mutableStateOf("") }
+    @Suppress("DEPRECATION") val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     var hidden by rememberSaveable { mutableStateOf(false) }
     if (hidden && note == null) return
     AppCard(modifier) {
         Column(Modifier.padding(16.dp)) {
             Text("Sync your furniture", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(note ?: "ARC Tracker doesn't hand your Outpost to apps yet. On arctracker.io, open Outposts, tap Make your Outpost public, then paste its 8-letter code here. Anyone with the code can look around your Outpost.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 4.dp))
+            for ((i, step) in listOf("On arctracker.io, open Outposts.", "Tap Make your Outpost public.", "Copy its 8-letter code and paste it here.").withIndex()) {
+                Row(Modifier.padding(top = 6.dp)) {
+                    Text("${i + 1}.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(20.dp))
+                    Text(step, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Text("Anyone with the code can look around your Outpost. Furniture, rooms and station levels then update on every sync.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
             OutlinedTextField(code, { code = it.take(40) }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true,
-                label = { Text("Outpost code") }, placeholder = { Text("XFCUESZG") })
+                label = { Text("Outpost code") }, placeholder = { Text("XFCUESZG") },
+                trailingIcon = { TextButton({ clip.getText()?.text?.let { t -> code = t.trim().take(40) } }) { Text("Paste") } })
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ vm.setOutpostCode(code) }, enabled = OutpostSync.code(code) != null) { Text("Sync Outpost") }
                 if (note == null) TextButton({ hidden = true }) { Text("Not now") }

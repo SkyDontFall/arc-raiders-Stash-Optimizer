@@ -95,6 +95,7 @@ object StateSanitizer {
             outpostStats = s.outpostStats?.let { o -> o.copy(rooms = o.rooms.coerceIn(0, 10), furniture = o.furniture.coerceIn(0, 5000), stations = o.stations.coerceIn(0, 20), worth = o.worth.coerceIn(0, 10_000_000_000), tier = o.tier.take(30)) },
             player = Limits.name(s.player).take(40),
             playerLevel = s.playerLevel.coerceIn(0, 999),
+            levelByHand = s.levelByHand.coerceIn(0, PlayerLevel.MAX),
             learned = s.learned.filter { Limits.validId(it) }.take(2000).toSet(),
         )
     }

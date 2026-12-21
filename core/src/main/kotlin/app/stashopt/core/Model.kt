@@ -74,6 +74,20 @@ object Groups {
     const val FURNITURE = "Outpost furniture"
 }
 
+/**
+ * The game level to show. ARC Tracker's profile says 1 for a level-75 player (live check 2026-12-21),
+ * so 1 never counts as synced: a synced level above 1 wins, then the user's own, else none.
+ */
+object PlayerLevel {
+    data class Shown(val level: Int, val fromSync: Boolean)
+    fun shown(s: AppState): Shown? = when {
+        s.playerLevel > 1 -> Shown(s.playerLevel, true)
+        s.levelByHand > 0 -> Shown(s.levelByHand, false)
+        else -> null
+    }
+    const val MAX = 999
+}
+
 /** What the user wants from a goal: one state, shown as one control. */
 enum class GoalState { NONE, SAVING, DONE }
 
@@ -193,6 +207,8 @@ data class AppState(
     val arcStashLevel: Int = 0,
     /** Quests in progress: goal id to [objectives done, objectives total], from the last sync. */
     val questProgress: Map<String, List<Int>> = emptyMap(),
+    /** Game level typed in by the user (0 = not set). ARC Tracker's API has no real game level (live check, 2.3). */
+    val levelByHand: Int = 0,
     /** Wishlist order, top = first served: goal ids and item wishes ("i:<item id>"). Starred goals not in it go last. */
     val wishOrder: List<String> = emptyList(),
     /** Item wishes: item id to how many the user wants. */

@@ -385,18 +385,15 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         get("profile", "Profile")?.let { player = UserSync.profile(it) }
         var progress: Map<String, List<Int>>? = null
         get("quests", "Quests", mapOf("filter" to "incomplete"))?.let { progress = UserSync.questProgress(it, d.goals) }
-        // The website's /api/me/progress has the game level and researched designs; it may refuse the app's key.
-        try {
-            val me = arcTracker.fetchMe("progress", profile).also { raw["me/progress"] = it.take(6000) }
-            val (lvl, designs) = UserSync.meProgress(me, d.goals)
-            if (lvl != null) player = player.first to lvl
-            done += designs
-        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
+        // The website's /api/me routes (game level, designs, private Outpost) refuse apps: they want the
+        // website's own client header (live check 2026-12-21), so the app no longer calls them.
         updateProfile(profile, fromSync = true) { s ->
             GoalStates.syncDone(s, done).copy(
                 learned = learned ?: s.learned,
                 loadout = loadout?.sections ?: s.loadout, loadoutMods = loadout?.mods ?: s.loadoutMods,
                 player = player.first ?: s.player, playerLevel = player.second ?: s.playerLevel,
+                // ARC Tracker's incomplete list has no objective counts (live check, 2.3): an answer without
+                // counts clears old ones, so no stale "a/b objectives" line stays behind.
                 questProgress = progress ?: s.questProgress,
             )
         }
@@ -409,8 +406,8 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     data class OutpostResult(val note: String?, val raw: String?, val needsCode: Boolean = false)
 
     /**
-     * Outpost furniture, rooms and station levels. Tries the private /api/me/outpost with the API
-     * key first (route A), then the public share code the user pasted (route B). Never throws.
+     * Outpost furniture, rooms and station levels, from the public share code the user pasted
+     * (/api/v1/outposts/{code}). ARC Tracker's private Outpost route is website-only. Never throws.
      */
     suspend fun syncOutpost(profile: String = vault.active): OutpostResult = withContext(Dispatchers.IO) {
         val d = _data.value ?: return@withContext OutpostResult(null, null)
@@ -418,12 +415,8 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         var raw: String? = null
         var layout: OutpostLayout? = null
         var from = ""
-        try {
-            raw = arcTracker.fetchMyOutpost(profile)
-            layout = OutpostSync.parse(raw, d.goals, d.stations); from = "me"
-        } catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e }
         val code = st?.outpostCode?.takeIf { it.isNotEmpty() }
-        if (layout == null && code != null) {
+        if (code != null) {
             try {
                 raw = arcTracker.fetchOutpost(code)
                 layout = OutpostSync.parse(raw, d.goals, d.stations); from = "code"

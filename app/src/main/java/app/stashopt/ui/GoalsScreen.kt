@@ -233,7 +233,7 @@ private fun ResearchTab(vm: MainViewModel, d: GameData, s: AppState, res: Map<St
             }
             Text(when (kind) {
                 "perk" -> "Weapon perks for Amplified weapons. Each needs its task done in raids first. Researched perks sync from ARC Tracker."
-                "design" -> "Outpost furniture designs. Researched designs can then be crafted."
+                "design" -> "Outpost furniture designs. Researched designs can then be crafted. ARC Tracker doesn't share designs with apps, so mark the ones you've researched."
                 else -> "Blueprints you research here. Learned blueprints sync from ARC Tracker."
             }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

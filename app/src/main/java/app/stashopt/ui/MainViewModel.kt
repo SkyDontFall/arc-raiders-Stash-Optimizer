@@ -202,6 +202,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         change(msg, record = true) { s -> GoalStates.set(s, id, st) }
     }
 
+    /** The game level the user typed in (0 clears it). */
+    fun setLevelByHand(n: Int) = change(if (n > 0) "Level set to $n" else "Level cleared") { s -> s.copy(levelByHand = n.coerceIn(0, PlayerLevel.MAX)) }
+
     // ---- Wishlist ----
     /** Wants [n] of an item (0 takes it off the Wishlist). */
     fun setItemWish(id: String, n: Int) {

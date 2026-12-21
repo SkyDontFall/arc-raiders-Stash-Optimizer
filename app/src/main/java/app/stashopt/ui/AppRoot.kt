@@ -16,6 +16,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import app.stashopt.core.PlayerLevel
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,11 +183,6 @@ private fun LargeTitleBar(title: String, vm: MainViewModel, onHelp: () -> Unit, 
     }
 }
 
-/**
- * The game level to show, or null. A level of 1 while quests are done is ARC Tracker's site level
- * or a missing value, not the game's, so it is hidden rather than shown wrong.
- */
-private fun shownLevel(s: AppState): Int? = s.playerLevel.takeIf { it > 1 || (it == 1 && s.syncedDone.none { id -> id.startsWith("q_") }) }
 
 /** Avatar menu: who you are, the account switcher, Settings and help. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -198,14 +195,37 @@ private fun AvatarSheet(vm: MainViewModel, onDismiss: () -> Unit, openSettings: 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             Text(profiles.activeProfile.name, style = MaterialTheme.typography.titleLarge)
-            Text(listOfNotNull(shownLevel(s)?.let { "Level $it" }, s.player.takeIf { it.isNotBlank() && !it.equals(profiles.activeProfile.name, true) }?.let { "@$it" },
+            val level = PlayerLevel.shown(s)
+            var editLevel by remember { mutableStateOf(false) }
+            Text(listOfNotNull(level?.let { "Level ${it.level}" }, s.player.takeIf { it.isNotBlank() && !it.equals(profiles.activeProfile.name, true) }?.let { "@$it" },
                 syncedAgo(s.lastSync)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             InsetGroup(Modifier.padding(top = 8.dp), footer = "Undo: tap Undo on the message after a change, or shake the phone.") {
-                row { InsetRow("Accounts", subtitle = if (profiles.many) "${profiles.profiles.size} accounts" else "Add another game account", icon = Icons.Filled.People, chevron = true, onClick = { accounts = true }) }
+                row { InsetRow("Game level", subtitle = when { level == null -> "ARC Tracker doesn't share it. Tap to add yours."; level.fromSync -> "From ARC Tracker"; else -> "Set by you" },
+                    icon = Icons.Filled.MilitaryTech, value = level?.level?.toString() ?: "Add", chevron = level?.fromSync != true,
+                    onClick = if (level?.fromSync == true) null else ({ editLevel = true })) }
+                row(IconInset) { InsetRow("Accounts", subtitle = if (profiles.many) "${profiles.profiles.size} accounts" else "Add another game account", icon = Icons.Filled.People, chevron = true, onClick = { accounts = true }) }
                 row(IconInset) { InsetRow("Settings", icon = Icons.Filled.Settings, chevron = true, onClick = openSettings) }
                 row(IconInset) { InsetRow("About this screen", icon = Icons.AutoMirrored.Filled.HelpOutline, chevron = true, onClick = openHelp) }
             }
+            if (editLevel) LevelSheet(s.levelByHand, { vm.setLevelByHand(it) }) { editLevel = false }
+        }
+    }
+}
+
+/** Type in your game level; ARC Tracker's API doesn't have it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LevelSheet(current: Int, onSave: (Int) -> Unit, onDismiss: () -> Unit) {
+    var n by rememberSaveable { mutableIntStateOf(current.takeIf { it > 0 } ?: 1) }
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+            Text("Game level", style = MaterialTheme.typography.titleLarge)
+            Text("The level on your player card in game. ARC Tracker doesn't share it with apps, so it's yours to set.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+            NumberField(n, { v -> n = v.coerceIn(1, PlayerLevel.MAX) }, "Level", Modifier.fillMaxWidth().padding(top = 12.dp), max = PlayerLevel.MAX)
+            Button({ onSave(n); onDismiss() }, Modifier.fillMaxWidth().padding(top = 16.dp)) { Text("Save") }
+            if (current > 0) TextButton({ onSave(0); onDismiss() }, Modifier.fillMaxWidth()) { Text("Clear", color = MaterialTheme.colorScheme.error) }
         }
     }
 }

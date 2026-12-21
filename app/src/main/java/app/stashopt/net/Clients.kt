@@ -173,23 +173,6 @@ class ArcTrackerClient(private val vault: KeyVault) {
         }
     }
 
-    /**
-     * The player's own Outpost layout: GET /api/me/outpost, an undocumented endpoint the website
-     * uses (user auth, progress:read). May refuse the app's API key (401/403/404).
-     */
-    suspend fun fetchMyOutpost(profile: String = vault.active): String = fetchMe("outpost", profile)
-
-    /** The website's own /api/me/<path> (outpost or progress): undocumented, user auth; may refuse the app's key. */
-    suspend fun fetchMe(path: String, profile: String = vault.active): String {
-        require(path == "outpost" || path == "progress")
-        if (!hasKeys(profile)) throw MissingKeys()
-        val u = HttpUrl.Builder().scheme("https").host(host).addPathSegments("api/me/$path").addQueryParameter("locale", "en").build()
-        return clientFor(profile).newCall(Request.Builder().url(u).get().build()).execute().use { r ->
-            if (!r.isSuccessful) throw Http.failure(r)
-            Http.readCapped(r)
-        }
-    }
-
     /** A published Outpost by its share code: public GET /api/v1/outposts/{code}, no keys sent. */
     fun fetchOutpost(code: String): String {
         require(code.all { it.isLetterOrDigit() } && code.length in 6..12)

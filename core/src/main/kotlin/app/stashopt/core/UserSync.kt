@@ -214,13 +214,14 @@ object UserSync {
     /**
      * Player name (the ARC Tracker username) and game level from the profile. The game level is
      * read first (playerLevel, player.level, game.level, stats.level); a plain top-level "level" is
-     * often ARC Tracker's own site level, so it is used only when nothing else is there.
+     * often ARC Tracker's own site level, so it is used only when nothing else is there. A level of 1
+     * is not trusted (ARC Tracker sends playerLevel 1 for a level-75 player) and comes back null.
      */
     fun profile(body: String): Pair<String?, Int?> {
         val r = root(body) as? JsonObject ?: return null to null
         val o = (r["profile"] as? JsonObject) ?: (r["user"] as? JsonObject) ?: r
         val name = o.str("username", "name", "displayName", "display_name", "embarkName", "embark_name", "playerName")?.let { Limits.name(it).take(40) }
-        fun lvl(x: Double?) = x?.toInt()?.takeIf { it in 1..999 }
+        fun lvl(x: Double?) = x?.toInt()?.takeIf { it in 2..999 }
         val nested = listOf("player", "game", "gameProfile", "game_profile", "stats", "progress")
         val level = lvl(o.num("playerLevel", "player_level", "gameLevel", "game_level", "characterLevel"))
             ?: nested.firstNotNullOfOrNull { k -> (o[k] as? JsonObject ?: r[k] as? JsonObject)?.let { lvl(it.num("level", "playerLevel", "player_level")) } }

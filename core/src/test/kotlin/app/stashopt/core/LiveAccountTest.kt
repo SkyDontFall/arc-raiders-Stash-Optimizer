@@ -65,6 +65,12 @@ class LiveAccountTest {
         val (name, level) = UserSync.profile(r("profile"))
         println("PROFILE name=$name level=$level")
         assertEquals("TestRaider", name)
+        // ARC Tracker says playerLevel 1 for a level-75 player: not trusted since 2.3.
+        assertNull(level)
+        val st = AppState(playerLevel = level ?: 0)
+        assertNull(PlayerLevel.shown(st))
+        assertEquals(PlayerLevel.Shown(75, false), PlayerLevel.shown(st.copy(levelByHand = 75)))
+        assertEquals(PlayerLevel.Shown(80, true), PlayerLevel.shown(st.copy(playerLevel = 80, levelByHand = 75)))
         assertTrue(lo.sections.values.sumOf { it.size } >= 10)
     }
 }
