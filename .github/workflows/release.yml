@@ -1,6 +1,7 @@
 # Publishes a GitHub Release for every signed APK in releases/ that has notes in releases/notes/.
 # Runs when main gets a new APK or notes, or by hand (Actions > Release > Run workflow).
 # It never builds or signs: the APK is the one signed locally (the keystore is never in the repo).
+# A new release must be signed with the key below, and no other; anything else stops the run.
 name: Release
 
 on:
@@ -29,6 +30,8 @@ jobs:
       - name: Publish missing releases
         env:
           GH_TOKEN: ${{ github.token }}
+          # SHA-256 of the 2026 signing certificate. Releases up to 2.4.1 used an older, lost key.
+          SIGNING_CERT: f391f3b6ad1e69c30e0379e8b62ae58fb77b95475367deef7fc91976cbe7590b
         run: |
           set -euo pipefail
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
@@ -56,7 +59,11 @@ jobs:
               echo "::error::$apk reports versionName '$name', expected '$v'"; exit 1
             fi
             certs=$("$APKSIGNER" verify --verbose --print-certs "$apk")
-            cert=$(echo "$certs" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+            # Every signer counts, so an extra or different one is rejected too.
+            cert=$(echo "$certs" | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+            if [ "$cert" != "$SIGNING_CERT" ]; then
+              echo "::error::$apk is signed with '$(echo "$cert" | paste -sd, -)', expected '$SIGNING_CERT'"; exit 1
+            fi
             schemes=$(echo "$certs" | sed -n 's/^Verified using \(v[0-9.]*\) scheme.*: true$/\1/p' | paste -sd, -)
 
             out=$(mktemp -d)
@@ -75,7 +82,13 @@ jobs:
               echo
               echo "1. Download **StashOptimizer-$v.apk** below ($size) on your Android phone."
               echo "2. Open it and allow installs from this source if asked."
-              echo "3. It installs over any earlier version and keeps your data (same signing key)."
+              echo "3. If you have a version newer than 2.4.1, it installs over it and keeps your data."
+              echo
+              echo "**Coming from 2.4.1 or older?** The signing key changed, so Android can't install this over your app:"
+              echo
+              echo "1. In the old app, open Settings > Back up and save the file."
+              echo "2. Have your API keys ready. They are not in the backup."
+              echo "3. Uninstall the old app, install this one, then restore the file in Settings."
               echo
               echo "## Verify"
               echo

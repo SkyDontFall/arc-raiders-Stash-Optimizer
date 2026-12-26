@@ -34,7 +34,9 @@ material your workshop upgrades, projects, quests, blueprints and wishlist still
 2. Open it on your Android phone (8.0 or newer) and allow installs from your browser or file manager when asked.
 3. Optional: add your ARC Tracker key in Settings to sync your stash automatically.
 
-Every release lists a SHA-256 checksum so you can verify the download. Updates install over the previous version.
+Every release lists a SHA-256 checksum so you can verify the download. Updates install over the previous version,
+with one exception: versions after 2.4.1 use a new signing key. To move from 2.4.1 or older, save a backup in
+Settings, uninstall the app, install the new version, then restore the backup and enter your API keys again.
 
 > Fan-made and unofficial. Not affiliated with or endorsed by Embark Studios, ARC Tracker or MetaForge.
 > ARC Raiders is a trademark of Embark Studios.
