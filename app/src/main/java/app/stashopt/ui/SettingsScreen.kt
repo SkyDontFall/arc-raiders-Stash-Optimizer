@@ -79,6 +79,8 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
         GroupHeader("Game data")
         GameDataStatusCard(vm)
         MetaForgeCredit()
+        val uri = androidx.compose.ui.platform.LocalUriHandler.current
+        TextButton({ uri.openUri("https://raider-tools.app/outpost/storage/") }) { Text("Furniture item lists: raider-tools.app") }
 
         UsedCountGap(vm)
 

@@ -47,7 +47,7 @@ An Android app for ARC Raiders that frees up stash space. It loads your stash fr
 list), then suggests what to craft, what to move into Outpost furniture, what to sell or recycle, and which
 research items to hand in, while keeping the materials for the upgrades, projects, quests and researches you tick.
 
-- Item data, prices, recipes and icons: MetaForge. Workshop, Outpost, project and Research Station costs:
+- Item data, prices, recipes and icons: MetaForge. Which items fit in furniture: [raider-tools.app](https://raider-tools.app/outpost/storage/). Workshop, Outpost, project and Research Station costs:
   ARC Tracker (a copy ships in the app; Refresh updates it). Stash and workshop levels: ARC Tracker, with your keys.
 - Keys are encrypted on the phone (Tink + Android Keystore), never logged, and left out of backups.
 - The Plan has two pages, Steps and Stash map, a swipe apart. The map shows every slot grouped by kind, now or after the plan.

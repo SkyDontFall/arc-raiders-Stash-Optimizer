@@ -10,7 +10,7 @@ class OptimizerTest {
             GameItem("chemicals", "Chemicals", "Basic Material", v = 50, s = 50),
             GameItem("heavy-ammo", "Heavy Ammo", "Ammunition", v = 12, s = 60, rc = mapOf("metal-parts" to 3, "chemicals" to 2), b = listOf("workbench"), q = 10),
             GameItem("rubber-duck", "Rubber Duck", "Trinket", v = 1000, s = 15),
-            GameItem("cheap-trinket", "Cheap Trinket", "Trinket", v = 10, s = 1),
+            GameItem("vase", "Cheap Trinket", "Trinket", v = 10, s = 1),
             GameItem("rifle", "Rifle", "Weapon", v = 5000, s = 1),
             GameItem("toaster", "Toaster", "Recyclable", v = 300, s = 3, ry = mapOf("metal-parts" to 4)),
         ),
@@ -70,16 +70,16 @@ class OptimizerTest {
     }
 
     @Test fun alreadyStoredFurnitureCountsFirst() {
-        val s = AppState(inv = mapOf("rubber-duck" to 30), out = mapOf("cheap-trinket" to 3), furn = listOf(shelf))
+        val s = AppState(inv = mapOf("rubber-duck" to 30), out = mapOf("vase" to 3), furn = listOf(shelf))
         val p = opt.plan(s)
         assertEquals(15, p.moves["rubber-duck"])
         assertEquals(0, p.furnitureFree)
     }
 
     @Test fun sellListCheapestPerSlotFirstAndMarksNeeded() {
-        val s = AppState(inv = mapOf("rubber-duck" to 15, "cheap-trinket" to 5, "metal-parts" to 50), slots = 2)
+        val s = AppState(inv = mapOf("rubber-duck" to 15, "vase" to 5, "metal-parts" to 50), slots = 2)
         val p = opt.plan(s)
-        assertEquals("cheap-trinket", p.sells.first().id)
+        assertEquals("vase", p.sells.first().id)
         assertTrue(p.sells.first().neededToFit)
     }
 
@@ -93,7 +93,7 @@ class OptimizerTest {
     /** Security review finding 1: huge quantities must stay fast and bounded. */
     @Test(timeout = 5000) fun hugeQuantitiesStayFast() {
         val s = AppState(
-            inv = mapOf("cheap-trinket" to Limits.MAX_QTY, "rifle" to Limits.MAX_QTY, "metal-parts" to Limits.MAX_QTY, "chemicals" to Limits.MAX_QTY),
+            inv = mapOf("vase" to Limits.MAX_QTY, "rifle" to Limits.MAX_QTY, "metal-parts" to Limits.MAX_QTY, "chemicals" to Limits.MAX_QTY),
             furn = List(10) { shelf.copy(uid = "s$it", slots = 999) } + Furniture("r", "Rack", 999, setOf(Accepts.WEAPONS)),
             slots = Limits.MAX_SLOTS,
         )
@@ -104,7 +104,7 @@ class OptimizerTest {
     }
 
     @Test fun gridIsCappedAndMarksOverflow() {
-        val s = AppState(inv = mapOf("cheap-trinket" to 500), slots = 10)
+        val s = AppState(inv = mapOf("vase" to 500), slots = 10)
         val g = opt.grid(s, opt.plan(s))
         assertEquals(210, g.size)
         assertTrue(g[10].over)
@@ -112,7 +112,7 @@ class OptimizerTest {
     }
 
     @Test fun arcCountShiftsNowAndAfter() {
-        val s = AppState(inv = mapOf("cheap-trinket" to 4, "rifle" to 1), slots = 10, arcUsed = 9, furn = listOf(shelf))
+        val s = AppState(inv = mapOf("vase" to 4, "rifle" to 1), slots = 10, arcUsed = 9, furn = listOf(shelf))
         val p = opt.plan(s)
         assertEquals(5, p.before)
         assertEquals(4, p.offset)
@@ -121,7 +121,7 @@ class OptimizerTest {
     }
 
     @Test fun stashMapGroupsAndMarks() {
-        val s = AppState(inv = mapOf("cheap-trinket" to 4, "rifle" to 1, "metal-parts" to 10), slots = 4, furn = listOf(shelf), arcUsed = 8)
+        val s = AppState(inv = mapOf("vase" to 4, "rifle" to 1, "metal-parts" to 10), slots = 4, furn = listOf(shelf), arcUsed = 8)
         val p = opt.plan(s)
         val now = opt.map(s, p, after = false)
         assertEquals(listOf(StashCategory.WEAPONS, StashCategory.MATERIALS, StashCategory.TRINKETS, null), now.groups.map { it.category })
@@ -135,7 +135,7 @@ class OptimizerTest {
     }
 
     @Test(timeout = 5000) fun stashMapIsCapped() {
-        val s = AppState(inv = mapOf("cheap-trinket" to 5000), slots = 10)
+        val s = AppState(inv = mapOf("vase" to 5000), slots = 10)
         val m = opt.map(s, opt.plan(s), after = false)
         assertEquals(210, m.groups.sumOf { it.slots.size })
     }
