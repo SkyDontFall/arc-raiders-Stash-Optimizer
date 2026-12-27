@@ -41,7 +41,7 @@ Settings, uninstall the app, install the new version, then restore the backup an
 > Fan-made and unofficial. Not affiliated with or endorsed by Embark Studios, ARC Tracker or MetaForge.
 > ARC Raiders is a trademark of Embark Studios.
 
-## Details (version 2.4.1)
+## Details (version 2.4.2)
 
 An Android app for ARC Raiders that frees up stash space. It loads your stash from ARC Tracker (or a pasted
 list), then suggests what to craft, what to move into Outpost furniture, what to sell or recycle, and which

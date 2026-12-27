@@ -10,7 +10,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
 
 ## Status
-v2.4.1 (code 19) released (plan 2.4 done; 2.5 item 1 shipped early as 2.4.1). Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
+v2.4.2 (code 20) released: first release on the 2026 signing key, furniture item lists (plan 2.4 done; 2.5 item 1 shipped early as 2.4.1). Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
 Build: `./gradlew :core:test` ; `./gradlew :app:assembleRelease` (needs sdk.dir in local.properties; signing via STASHOPT_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD env or keystore.properties).
 
 ## Code map
