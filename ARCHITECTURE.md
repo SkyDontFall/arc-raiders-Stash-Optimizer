@@ -14,6 +14,7 @@ v2.4.1 (code 19) released (plan 2.4 done; 2.5 item 1 shipped early as 2.4.1). An
 Build: `./gradlew :core:test` ; `./gradlew :app:assembleRelease` (needs sdk.dir in local.properties; signing via STASHOPT_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD env or keystore.properties).
 
 ## Code map
+Model.kt `Types.accepts`: furniture takes only items on the raider-tools.app lists (bundled, not refreshed; update by hand after game patches), on top of the type rule.
 core/ (pure Kotlin, unit-tested)
 - Model.kt: GameData, GameItem(id,n,b=benches,bl=bench lvl,q,rp=research pts), Goal(id,g=group,n,req,lv,st,rp,k,pre,x), Station, AppState(inv,goals,done,bench,slots,slotsFrom,furn,...)
 - Optimizer.kt: Plan(usedNow,usedAfter,reserve,steps,...). Keeps materials for goals in `goals - done` and for item wishes (Wishlist.itemReq).

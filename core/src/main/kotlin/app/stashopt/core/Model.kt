@@ -274,8 +274,38 @@ object Types {
 
     fun isFood(it: GameItem) = Matcher.norm(it.n) in FOOD_NAMES
 
+    // The game decides item by item what furniture takes (a Queen Reactor fits nowhere), so type alone is not enough.
+    // Lists from https://raider-tools.app/outpost/storage/. Every weapon fits a rack.
+    // shortcut: bundled lists, update by hand when a game patch adds decoration items.
+    private val DECORATION = (
+        "agave air-freshener alarm-clock alien-duck apricot arcade-duck archive-desk-lamp bent-clothes-hanger " +
+        "bicycle-pump bloated-tuna-can blown-fuses breathtaking-snow-globe broken-flashlight " +
+        "broken-handheld-radio broken-taser bronze-statuette bureau-desk-lamp burnt-out-candles candle-holder " +
+        "cat-bed coffee-pot colorful-shoes colorful-shoes-green colorful-shoes-red colorful-shoes-silver " +
+        "crumpled-plastic-bottle dart-board dead-flowers deflated-football desk-lamp diving-googles " +
+        "dog-collar doodly-duck elephant-obelisk empty-wine-bottle equatorial-sundial expired-pasta " +
+        "expired-respirator faded-photograph familiar-duck fancy-plate film-reel fine-wristwatch flashy-duck " +
+        "food-wrapper frosty-duck frying-pan garlic-press gentle-duck glitched-arc-circuitry " +
+        "glitched-arc-light-ring glitched-arc-phased-array glitched-arc-power-converter " +
+        "glitched-arc-transmitter harmonica headphones household-cleaner humidifier husk-lily " +
+        "ice-cream-scooper lances-mixtape-5th-edition lemon leviathans-crown-ship-model light-bulb " +
+        "mask-fragment mri-duck music-album music-box number-plate painted-box plastic-trash playing-cards " +
+        "portable-television poster-natural-wonder potted-plant pottery power-bank power-cable prickly-pear " +
+        "project-pathos-empathy-core projector purification-system-blueprint radio railway-lantern recorder " +
+        "red-coral-jewelry remote-control ripped-safety-vest rock-salt roots rosary rubber-bands rubber-duck " +
+        "ruined-accordion ruined-handcuffs ruined-parachute ruined-riot-shield sextant silver-teaspoon-set " +
+        "sirena-dorata-ship-model spring-cushion statuette tattered-clothes tellurion toaster torn-book " +
+        "train-model tropical-duck twilight-compass-ship-model vase velocity-ship-model " +
+        "very-comfortable-pillow vintage-steering-wheel volcanic-rock wind-sprite-ship-model"
+        ).split(' ').toSet()
+    private val PILLOWS = (
+        "spring-cushion very-comfortable-pillow"
+        ).split(' ').toSet()
+
     fun accepts(f: Furniture, it: GameItem?): Boolean {
         if (it == null) return false
+        val fits = if (f.uid.startsWith("diner_sofa")) PILLOWS else DECORATION
+        if (it.t != "Weapon" && it.id !in fits) return false
         return (Accepts.TRINKETS in f.accepts && it.t == "Trinket") ||
             (Accepts.WEAPONS in f.accepts && it.t == "Weapon") ||
             (Accepts.RECYCLABLES in f.accepts && it.t == "Recyclable") ||
