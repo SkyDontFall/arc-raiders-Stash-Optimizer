@@ -188,9 +188,11 @@ data class AppState(
     val learned: Set<String> = emptySet(),
     /** Stacks in overflow at the last ARC Tracker sync (0 = none or unknown). */
     val arcOverflow: Int = 0,
+    /** How many of those stacks couldn't be matched to an item. */
+    val overflowUnmatched: Int = 0,
     /**
      * Items in the game's stash overflow at the last ARC Tracker sync (MetaForge id to count), apart from [inv].
-     * Read-only and not usable yet: never stash, slots or suggestions; plans count them only as waiting (see [Overflow]).
+     * Read-only and not usable yet: never stash or suggestions, but their stacks count on top of the used slots; plans count them only as waiting (see [Overflow]).
      */
     val overflow: Map<String, Int> = emptyMap(),
     /** The loadout at the last ARC Tracker sync: section (equipment, backpack...) to item id and count. */

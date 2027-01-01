@@ -2,8 +2,9 @@ package app.stashopt.core
 
 /**
  * The game's stash overflow (2.4). The player can't sell, recycle, move or craft with overflow items,
- * so they are never stash: no slots, no suggestions, never "Ready". They count only as a future step:
- * they lower what is still left to find, shown as waiting until a later sync finds them in the stash.
+ * so they get no suggestions and are never "Ready": they lower what is still left to find, shown as
+ * waiting until a later sync finds them in the stash. Their stacks do count on top of the used slots
+ * ([Plan.overflow]), because ARC Tracker stops at "352 of 352" however much is over.
  */
 object Overflow {
     /** One need of [need] for an item: [have] from the stash, [waiting] covered by overflow, [short] still to find. */
@@ -40,14 +41,17 @@ object Overflow {
         val planIsEnough get() = freeAfter >= stacks
     }
 
+    /** Slots the overflow takes: ARC Tracker's stacks, or the items' own when that is more. */
+    fun stacks(s: AppState, opt: Optimizer): Int = maxOf(s.arcOverflow, s.overflow.entries.sumOf { opt.slots(it.key, it.value) })
+
     /** The "free N slots for overflow" step: only when the overflow doesn't fit and holds something a plan needs. */
-    fun room(s: AppState, p: Plan, opt: Optimizer): Room? {
+    fun room(s: AppState, p: Plan): Room? {
         if (s.overflow.isEmpty()) return null
         val needed = s.overflow.keys.filter { (p.reserve[it] ?: 0) > (s.inv[it] ?: 0) }.sorted()
         if (needed.isEmpty()) return null
-        val stacks = maxOf(s.arcOverflow, s.overflow.entries.sumOf { opt.slots(it.key, it.value) })
-        val free = (s.slots - p.usedNow).coerceAtLeast(0)
+        val stacks = p.overflow
+        val free = (s.slots - (p.usedNow - stacks)).coerceAtLeast(0)
         if (stacks <= free) return null
-        return Room(stacks, needed, free, (s.slots - p.usedAfter).coerceAtLeast(0))
+        return Room(stacks, needed, free, (s.slots - (p.usedAfter - stacks)).coerceAtLeast(0))
     }
 }

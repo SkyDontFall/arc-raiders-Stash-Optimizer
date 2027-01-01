@@ -68,25 +68,34 @@ class OverflowTest {
         assertEquals(30, shop.getValue("metal-parts").waiting)
     }
 
-    @Test fun overflowNeverTakesSlotsOrSuggestions() {
-        val s = AppState(slots = 10, inv = mapOf("metal-parts" to 50), overflow = mapOf("metal-parts" to 500, "magnetic-accelerator" to 9))
-        val opt = Optimizer(d)
-        assertEquals(opt.plan(s.copy(overflow = emptyMap())), opt.plan(s))
-        assertEquals(1, opt.used(s.inv))
+    @Test fun overflowCountsOverTheLimitButGetsNoSteps() {
+        val scrap = GameData(d.items + GameItem("scrap", "Scrap", "Trinket", v = 10, s = 1), d.goals, d.benches)
+        val opt = Optimizer(scrap)
+        // Full at 4 of 4, as ARC Tracker reports it, with 2 more stacks in overflow (one of them scrap).
+        val s = AppState(slots = 4, arcUsed = 4, inv = mapOf("metal-parts" to 50, "scrap" to 3))
+        val fits = opt.plan(s)
+        val over = s.copy(overflow = mapOf("metal-parts" to 50, "scrap" to 1), arcOverflow = 2)
+        val p = opt.plan(over)
+        assertEquals(4, fits.usedNow); assertEquals(6, p.usedNow); assertEquals(6, p.usedAfter)
+        assertEquals(2, opt.map(over, p, after = false).over)
+        // Only what is in the stash is offered for sale, and now it is needed to fit.
+        assertEquals(listOf(3), p.sells.map { it.qty })
+        assertFalse(fits.sells.single().neededToFit); assertTrue(p.sells.single().neededToFit)
+        assertEquals(fits.after, p.after); assertEquals(fits.reserve, p.reserve)
     }
 
     @Test fun roomStepOnlyWhenNeededAndFull() {
         val opt = Optimizer(d)
         // 1 slot used of 1, overflow holds 2 accelerators the starred project needs: free 1 slot.
         val full = AppState(slots = 1, inv = mapOf("metal-parts" to 40), goals = setOf("p_stash"), overflow = mapOf("magnetic-accelerator" to 2), arcOverflow = 1)
-        val r = Overflow.room(full, opt.plan(full), opt)!!
+        val r = Overflow.room(full, opt.plan(full))!!
         assertEquals(1, r.stacks); assertEquals(0, r.free); assertEquals(1, r.toFree)
         assertEquals(listOf("magnetic-accelerator"), r.needed)
         assertFalse(r.planIsEnough)
         // Room already free, nothing needed, or no overflow: no step.
-        assertNull(Overflow.room(full.copy(slots = 5), opt.plan(full.copy(slots = 5)), opt))
-        assertNull(Overflow.room(full.copy(goals = emptySet()), opt.plan(full.copy(goals = emptySet())), opt))
-        assertNull(Overflow.room(full.copy(overflow = emptyMap()), opt.plan(full.copy(overflow = emptyMap())), opt))
+        assertNull(Overflow.room(full.copy(slots = 5), opt.plan(full.copy(slots = 5))))
+        assertNull(Overflow.room(full.copy(goals = emptySet()), opt.plan(full.copy(goals = emptySet()))))
+        assertNull(Overflow.room(full.copy(overflow = emptyMap()), opt.plan(full.copy(overflow = emptyMap()))))
     }
 
     @Test fun sanitizeKeepsValidOverflow() {

@@ -49,11 +49,13 @@ data class Plan(
     val handIn: List<HandIn> = emptyList(),
     /** ARC Tracker's used-slot count minus the app's own (unmatched items, stack size changes). 0 when unknown. */
     val offset: Int = 0,
+    /** Stacks in the game's overflow: on top of the stash, so they can put it over its size. */
+    val overflow: Int = 0,
 ) {
-    /** Slots in use now: ARC Tracker's count when it is known, else the app's. */
-    val usedNow get() = (before + offset).coerceAtLeast(0)
+    /** Slots needed now: ARC Tracker's count when it is known, else the app's, plus the overflow stacks. */
+    val usedNow get() = (before + offset).coerceAtLeast(0) + overflow
     /** Slots in use after crafting and moving, shifted by the same difference. */
-    val usedAfter get() = (afterMove + offset).coerceAtLeast(0)
+    val usedAfter get() = (afterMove + offset).coerceAtLeast(0) + overflow
 }
 
 /**
@@ -207,7 +209,8 @@ class Optimizer(private val data: GameData) {
         }
         raws.sortBy { it.per }
         val offset = StashSize.offset(s, before)
-        var need = afterMove + offset - s.slots
+        val overflow = Overflow.stacks(s, this)
+        var need = afterMove + offset + overflow - s.slots
         val sells = raws.map { r ->
             val mark = need > 0
             need -= r.fs
@@ -228,7 +231,7 @@ class Optimizer(private val data: GameData) {
             furniture = caps.filter { it.items.isNotEmpty() }.map { FurnitureFill(it.f, it.items, it.f.slots - it.left) },
             moves = moved.mapValues { it.value.second }.filterValues { it > 0 },
             furnitureFree = caps.sumOf { it.left },
-            sells = sells, after = inv2, reserve = res, offset = offset,
+            sells = sells, after = inv2, reserve = res, offset = offset, overflow = overflow,
         )
     }
 
@@ -305,7 +308,7 @@ class Optimizer(private val data: GameData) {
             if (list.isEmpty()) null else MapGroup(k, list.map { c -> (if (i++ >= cap) c.copy(over = true) else c) })
         }
         val used = if (after) p.usedAfter else p.usedNow
-        return StashMap(cap, used, groups, freed = freed, moved = moved, made = made)
+        return StashMap(cap, used, groups, freed = freed, moved = moved, made = made, overflow = p.overflow)
     }
 
     companion object {
@@ -324,7 +327,7 @@ data class MapGroup(val category: StashCategory?, val slots: List<MapSlot>) {
     val label get() = category?.label ?: "Not matched by the app"
 }
 
-data class StashMap(val capacity: Int, val used: Int, val groups: List<MapGroup>, val freed: Int = 0, val moved: Int = 0, val made: Int = 0) {
+data class StashMap(val capacity: Int, val used: Int, val groups: List<MapGroup>, val freed: Int = 0, val moved: Int = 0, val made: Int = 0, val overflow: Int = 0) {
     val over get() = (used - capacity).coerceAtLeast(0)
     val free get() = (capacity - used).coerceAtLeast(0)
 }

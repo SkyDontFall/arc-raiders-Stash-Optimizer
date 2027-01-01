@@ -162,13 +162,18 @@ private fun SummaryBar(map: StashMap, usedAfter: Int, jump: (StashCategory?) -> 
                     Modifier.weight(g.slots.size.toFloat() / total).fillMaxHeight().background(catColor(g.category)).clickable { jump(g.category) }
                         .semantics { contentDescription = "${g.label}: ${g.slots.size} slots" },
                 )
-                val free = total - map.groups.sumOf { it.slots.size }
+                if (map.overflow > 0) Box(Modifier.weight(map.overflow.toFloat() / total).fillMaxHeight().background(OverRed).semantics { contentDescription = "Overflow: ${map.overflow} slots" })
+                val free = total - map.overflow - map.groups.sumOf { it.slots.size }
                 if (free > 0) Spacer(Modifier.weight(free.toFloat() / total))
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (g in map.groups) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { jump(g.category) }) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(catColor(g.category)))
                     Text(" ${g.label} ${g.slots.size}", style = MaterialTheme.typography.labelMedium)
+                }
+                if (map.overflow > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(OverRed))
+                    Text(" Overflow ${map.overflow}", style = MaterialTheme.typography.labelMedium)
                 }
             }
         }

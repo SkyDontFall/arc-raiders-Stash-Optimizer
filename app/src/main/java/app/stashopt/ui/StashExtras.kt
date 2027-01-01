@@ -53,7 +53,7 @@ fun StashSummary(d: GameData, s: AppState, modifier: Modifier = Modifier) {
 fun OverflowSheet(d: GameData, s: AppState, onDismiss: () -> Unit) {
     val items = remember(s.overflow, d) { s.overflow.entries.sortedWith(compareBy({ StashCategory.of(d.byId[it.key]).ordinal }, { d.byId[it.key]?.n ?: it.key })) }
     val progress = remember(s, d) { Wishlist.allocate(s, d) }
-    val unmatched = (s.arcOverflow - s.overflow.size).coerceAtLeast(0)
+    val unmatched = s.overflowUnmatched
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.background) {
         LazyColumn(Modifier.padding(horizontal = 16.dp), contentPadding = PaddingValues(bottom = 28.dp)) {
             item {

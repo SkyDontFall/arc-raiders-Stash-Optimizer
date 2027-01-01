@@ -90,7 +90,7 @@ fun WrongSizePrompt(s: AppState, used: Int, onCheck: () -> Unit) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(Modifier.padding(14.dp)) {
             Text("Is your stash size right? It's set to ${fmt(s.slots)}.", fontWeight = FontWeight.Bold)
-            Text("The plan shows you ${fmt(used - s.slots)} slots over, but the game doesn't let a stash go over its size. " +
+            Text("The plan shows you ${fmt(used - s.slots)} slots over, not counting overflow. The game keeps anything past your size in overflow. " +
                 "Expedition slots and higher expansion levels are easy to miss.", style = MaterialTheme.typography.bodySmall)
             Button(onCheck, Modifier.padding(top = 8.dp)) { Text("Check stash size") }
         }

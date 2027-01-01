@@ -66,9 +66,9 @@ fun TodayScreen(vm: MainViewModel, go: (String) -> Unit, openHelp: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             TipBanner("today", Modifier.padding(bottom = 12.dp), openHelp)
             TodayHeader(s, p)
-            WrongSizePrompt(s, p.usedNow) { go("outpost") }
+            WrongSizePrompt(s, p.usedNow - p.overflow) { go("outpost") }
             WishlistCard(d, s, Modifier.padding(top = 12.dp)) { saving = true }
-            val room = remember(d, s, p) { Overflow.room(s, p, Optimizer(d)) }
+            val room = remember(d, s, p) { Overflow.room(s, p) }
             room?.let { OverflowRoomCard(d, it, Modifier.padding(top = 12.dp)) { overflowOpen = true } }
             val steps = nextSteps(vm, d, p)
             Spacer(Modifier.height(8.dp))
@@ -210,6 +210,8 @@ private fun TodayHeader(s: AppState, p: Plan) {
             Column(Modifier.padding(start = 16.dp)) {
                 Text(if (freed > 0) "Free ${fmt(freed)} slots" else if (now <= cap) "${fmt(cap - now)} slots free" else "${fmt(now - cap)} over",
                     style = MaterialTheme.typography.titleLarge, color = if (now > cap && freed == 0) Warn else MaterialTheme.colorScheme.onSurface)
+                if (p.overflow > 0) Text("${fmt(now - p.overflow)} in your stash + ${fmt(p.overflow)} in overflow", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 val left = cap - after
                 Text("After the plan: " + if (left >= 0) "${fmt(left)} free" else "still ${fmt(-left)} over", style = MaterialTheme.typography.bodyMedium,
                     color = if (left >= 0) Good else Warn)
