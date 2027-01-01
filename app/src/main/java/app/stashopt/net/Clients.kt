@@ -218,7 +218,7 @@ object Errors {
     }
 
     fun arcTracker(e: Throwable): String = when (e) {
-        is ArcTrackerClient.MissingKeys -> "Add both ARC Tracker keys first: the app key and the API key."
+        is ArcTrackerClient.MissingKeys -> "The app has no ARC Tracker keys it can use. Check the app key and the API key in Settings."
         is HttpFailure -> when (e.code) {
             401 -> "ARC Tracker refused the keys. Check the app key first (from the DEVELOPER APPS page), then the API key. Keys are shown only once, so if one was copied wrong, make a new one on arctracker.io."
             403 -> "Your API key doesn't allow reading your stash. On arctracker.io, Settings, Developer access, tap Create API key and tick Stash."

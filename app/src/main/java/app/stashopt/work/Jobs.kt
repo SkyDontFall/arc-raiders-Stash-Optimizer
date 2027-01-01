@@ -3,8 +3,10 @@ package app.stashopt.work
 import android.content.Context
 import androidx.work.*
 import app.stashopt.repo
+import app.stashopt.ui.UiPrefs
 import app.stashopt.widget.StashWidget
 import androidx.glance.appwidget.updateAll
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 object Jobs {
@@ -19,6 +21,12 @@ object Jobs {
             .setInitialDelay(1, TimeUnit.HOURS)
             .build()
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(REFRESH, ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    /** Whether the sync job is set up now, and whether only for Wi-Fi. */
+    suspend fun backgroundSync(ctx: Context): UiPrefs.BgSync {
+        val job = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(SYNC).first().firstOrNull { !it.state.isFinished }
+        return UiPrefs.BgSync(job != null, job?.constraints?.requiredNetworkType == NetworkType.UNMETERED)
     }
 
     fun setBackgroundSync(ctx: Context, on: Boolean, unmeteredOnly: Boolean) {

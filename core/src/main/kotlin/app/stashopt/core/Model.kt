@@ -164,8 +164,6 @@ data class AppState(
     /** ARC Tracker / pasted id or name key -> MetaForge id, picked by hand. */
     val manualMatches: Map<String, String> = emptyMap(),
     val lastSync: Long = 0,
-    val bgSync: Boolean = false,
-    val bgUnmetered: Boolean = false,
     /** Where [slots] came from: "arc" (an ARC Tracker sync), "you" (set by hand) or "" (never set). */
     val slotsFrom: String = "",
     /** When [slots] was last set. */
