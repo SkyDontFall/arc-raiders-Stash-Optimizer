@@ -18,6 +18,11 @@ class MatcherTest {
     @Test fun byIdWords() = assertEquals("duct-tape-recipe", m.match("duct_tape", null))
     @Test fun pluralInsensitive() = assertEquals("battery", m.match(null, "Batteries"))
     @Test fun wordOverlap() = assertEquals("advanced-electrical-components", m.match(null, "Adv Electrical Components"))
+    @Test fun wordOverlapCanBeLeftOut() {
+        assertNull(m.match("adv_electrical_components", "Adv Electrical Components", byWords = false))
+        assertEquals("spring", m.match("steel_springs", null, byWords = false))
+        assertEquals("battery", m.match("weird_cell", null, mapOf(Matcher.manualKey("weird_cell") to "battery"), byWords = false))
+    }
     @Test fun noMatch() = assertNull(m.match("unknown_thing", "Totally Unknown"))
     @Test fun manualWins() = assertEquals("battery", m.match("weird_cell", "Weird Cell", mapOf(Matcher.manualKey("weird_cell") to "battery")))
 }

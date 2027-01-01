@@ -23,7 +23,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -130,7 +129,7 @@ private fun RecentRow(r: Recent, undo: () -> Unit) {
 private fun nextSteps(vm: MainViewModel, d: GameData, p: Plan): List<NextStep> = buildList {
     for (c in p.crafts) d.byId[c.id]?.let { add(NextStep("c_" + c.id, c.id, "Craft ${fmt(c.crafts)} × ${it.n}", "Uses " + listQ(d, c.uses), c.slotsSaved, { vm.never(c.id) }) { vm.craftedOne(c.id) }) }
     for (f in p.furniture) f.items.entries.firstOrNull()?.let { (id, _) ->
-        add(NextStep("m_" + f.furniture.uid, id, "Move to ${f.furniture.name}", listQ(d, f.items), f.used, null) { vm.didMove() })
+        add(NextStep("m_" + f.furniture.uid, id, "Move to ${f.furniture.name}", listQ(d, f.items), f.used, null) { vm.movedOne(f) })
     }
     for (sl in p.sells) d.byId[sl.id]?.let { add(NextStep("s_" + sl.id, sl.id, "Sell ${fmt(sl.qty)} × ${it.n}", "${fmt(sl.coins)} coins" + if (sl.recycleGets != null) ", or recycle" else "", sl.slotsFreed, { vm.never(sl.id) }) { vm.sold(sl.id, sl.qty) }) }
     for (h in p.handIn) d.byId[h.id]?.let { add(NextStep("h_" + h.id, h.id, "Hand in ${fmt(h.qty)} × ${it.n}", "${fmt(h.points)} Research Points", h.slotsFreed, { vm.never(h.id) }) { vm.handedIn(h.id, h.qty) }) }
@@ -254,24 +253,6 @@ fun EmptyCard(title: String, body: String, actions: @Composable ColumnScope.() -
             Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             actions()
         }
-    }
-}
-
-/** Used now (solid), after the plan (bright), and a line at the limit. Shows up to the limit plus 25%. */
-@Composable
-fun CapacityBar(now: Int, after: Int, cap: Int, modifier: Modifier = Modifier) {
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val limitC = MaterialTheme.colorScheme.onSurface
-    val nowC = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-    Canvas(modifier.fillMaxWidth().height(12.dp).semantics { contentDescription = "$now of $cap slots used, $after after the plan" }) {
-        val scale = maxOf(cap, now, after, 1) * 1f
-        val w = size.width; val h = size.height
-        fun x(v: Int) = w * (v / scale)
-        drawRoundRect(track, Offset.Zero, Size(x(cap), h), CornerRadius(h / 2))
-        drawRoundRect(nowC, Offset.Zero, Size(x(now), h), CornerRadius(h / 2))
-        drawRoundRect(if (after > cap) Warn else Good, Offset.Zero, Size(x(after), h), CornerRadius(h / 2))
-        if (now > cap) drawRoundRect(Color(0xFFB3261E), Offset(x(cap), 0f), Size(x(now) - x(cap), h), CornerRadius(h / 2))
-        drawRect(limitC, Offset(x(cap) - 1.5f, -3f), Size(3f, h + 6f))
     }
 }
 

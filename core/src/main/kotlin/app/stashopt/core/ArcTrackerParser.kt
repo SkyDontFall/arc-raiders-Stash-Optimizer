@@ -1,5 +1,6 @@
 package app.stashopt.core
 
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.*
 
 data class StashEntry(val id: String?, val name: String?, val type: String?, val qty: Int)
@@ -19,6 +20,7 @@ data class StashPage(
 /**
  * Lenient reader for ARC Tracker's GET /api/v2/user/stash. The docs only say the envelope is
  * { data, meta } with data.items, so every field is optional and several spellings are tried.
+ * Only the item list itself must be there: without one, a sync would empty the saved stash.
  */
 object ArcTrackerParser {
     /** Perk research ids from the stash (compact_combustion_charges) -> their Research goal ids (r_compact-combustion-charges). */
@@ -47,10 +49,11 @@ object ArcTrackerParser {
     private fun JsonObject.obj(k: String) = this[k] as? JsonObject
 
     fun parse(body: String, page: Int, perPage: Int): StashPage {
-        val root = Json.parseToJsonElement(body) as? JsonObject ?: return StashPage(emptyList(), null, false, 0)
+        val root = Json.parseToJsonElement(body) as? JsonObject ?: throw SerializationException("No stash in the answer")
         val data = root["data"]
         val dataObj = data as? JsonObject
-        val items: JsonArray = (data as? JsonArray) ?: (dataObj?.get("items") as? JsonArray) ?: (dataObj?.get("stash") as? JsonArray) ?: JsonArray(emptyList())
+        val items: JsonArray = (data as? JsonArray) ?: (dataObj?.get("items") as? JsonArray) ?: (dataObj?.get("stash") as? JsonArray)
+            ?: throw SerializationException("No item list in the answer")
         var skipped = 0
         val research = ArrayList<String>()
         val entries = items.take(5000).mapNotNull { e ->
@@ -67,6 +70,7 @@ object ArcTrackerParser {
             val q = o.num("quantity", "count", "qty", "amount", "total")
             if (id == null && name == null) null else StashEntry(id, name, type?.let { Limits.name(it) }, Limits.qty(q ?: 1.0))
         }
+        if (items.isNotEmpty() && entries.isEmpty() && skipped == 0) throw SerializationException("No readable item in the answer")
         val meta = root["meta"] as? JsonObject
         val totals = dataObj?.obj("totals") ?: root.obj("totals") ?: meta?.obj("totals")
         val stashObj = dataObj?.obj("stash")

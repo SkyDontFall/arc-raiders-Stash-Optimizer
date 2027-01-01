@@ -24,7 +24,7 @@ class WishlistTest {
         val s = Wishlist.setItem(AppState(goals = setOf("h_bench_2")), "heavy-ammo", 25)
         val t = Wishlist.setGoal(s, "p_stash", true)
         assertEquals(listOf("h_bench_2", "i:heavy-ammo", "p_stash"), Wishlist.order(t))
-        assertEquals(listOf("i:heavy-ammo", "h_bench_2", "p_stash"), Wishlist.order(Wishlist.move(t, "i:heavy-ammo", 0)))
+        assertEquals(listOf("i:heavy-ammo", "h_bench_2", "p_stash"), Wishlist.order(Wishlist.reorder(t, listOf("i:heavy-ammo", "h_bench_2"))))
         assertEquals(listOf("i:heavy-ammo", "p_stash"), Wishlist.order(Wishlist.setGoal(t, "h_bench_2", false)))
     }
 
@@ -59,7 +59,7 @@ class WishlistTest {
         assertEquals(listOf("Bench level 2"), shop[1].forWishes)
         assertEquals(listOf("Ornate Stash", "Bench level 2"), Wishlist.keptFor(s, data, "metal-parts"))
         // Swap: the bench is now served first and is ready.
-        val q = Wishlist.allocate(Wishlist.move(s, "h_bench_2", 0), data)
+        val q = Wishlist.allocate(Wishlist.reorder(s, listOf("h_bench_2", "p_stash")), data)
         assertTrue(q[0].ready)
     }
 

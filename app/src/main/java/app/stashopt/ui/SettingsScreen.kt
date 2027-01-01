@@ -42,19 +42,19 @@ import java.util.Date
 fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit, openHelp: () -> Unit) {
     val keys by vm.keys.collectAsStateWithLifecycle()
     val tests by vm.keyTest.collectAsStateWithLifecycle()
-    val s by vm.state.collectAsStateWithLifecycle()
-    val reset by vm.keysWereReset.collectAsStateWithLifecycle()
+    val bg = vm.bgSync.collectAsStateWithLifecycle().value ?: UiPrefs.BgSync()
+    val locked by vm.keysUnreadable.collectAsStateWithLifecycle()
     val preview by vm.restorePreview.collectAsStateWithLifecycle()
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { it?.let(vm::exportBackup) }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(vm::readBackup) }
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        if (reset) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
+        if (locked) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
-                Text("Please enter your keys again", fontWeight = FontWeight.Bold)
-                Text("Your saved keys couldn't be unlocked on this phone (this happens after moving to a new phone or changing the screen lock), so they were removed.")
-                TextButton(vm::ackKeysReset) { Text("OK") }
+                Text("A saved key can't be unlocked", fontWeight = FontWeight.Bold)
+                Text("This can pass: close the app and open it again. If this message comes back (after moving to a new phone or changing the screen lock it can), enter the key again below. If the phone's key storage has to start over then, you need to enter your other keys again too.")
+                TextButton(vm::hideKeyWarning) { Text("OK") }
             }
         }
         AppearanceSection()
@@ -86,9 +86,9 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
 
         InsetGroup(header = "Background sync", footer = "Background sync replaces the stash list with what ARC Tracker has, leaving out items it can't match." +
             (if (profiles.many) " It syncs every account that has an API key." else "")) {
-            row { InsetRow("Sync every 6 hours", subtitle = "Your stash from ARC Tracker", trailing = { Switch(s.bgSync, { vm.setBgSync(it, s.bgUnmetered) }) }, onClick = { vm.setBgSync(!s.bgSync, s.bgUnmetered) }) }
-            row { InsetRow("Only on Wi-Fi", subtitle = "Unmetered networks", trailing = { Switch(s.bgUnmetered, { vm.setBgSync(s.bgSync, it) }, enabled = s.bgSync) },
-                onClick = if (s.bgSync) ({ vm.setBgSync(s.bgSync, !s.bgUnmetered) }) else null) }
+            row { InsetRow("Sync every 6 hours", subtitle = "Your stash from ARC Tracker", trailing = { Switch(bg.on, { vm.setBgSync(it, bg.unmetered) }) }, onClick = { vm.setBgSync(!bg.on, bg.unmetered) }) }
+            row { InsetRow("Only on Wi-Fi", subtitle = "Unmetered networks", trailing = { Switch(bg.unmetered, { vm.setBgSync(bg.on, it) }, enabled = bg.on) },
+                onClick = if (bg.on) ({ vm.setBgSync(bg.on, !bg.unmetered) }) else null) }
         }
 
         InsetGroup(header = "Backup", footer = "Saves every account's stash, goals, furniture and choices to a file you pick. Keys are never included.") {
@@ -125,7 +125,7 @@ private fun KeyCard(vm: MainViewModel, kind: KeyKind, help: String, info: app.st
     Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
         Column(Modifier.padding(12.dp)) {
             Text(kind.label, fontWeight = FontWeight.SemiBold)
-            Text(if (info?.set == true) "Saved: ends in …${info.last4}" else "Not set", color = if (info?.set == true) Good else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text(if (info?.set == true) "Saved: ends in …${info.last4}" else if (info?.unreadable == true) "Saved, but can't be unlocked" else "Not set", color = if (info?.set == true) Good else MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Text(help, style = MaterialTheme.typography.bodySmall)
             // Password field: no suggestions, no autocorrect, hidden unless shown (security review finding 6).
             OutlinedTextField(
@@ -142,7 +142,7 @@ private fun KeyCard(vm: MainViewModel, kind: KeyKind, help: String, info: app.st
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button({ if (text.isBlank()) text = vm.clipboardText() ?: ""; err = vm.saveKey(kind, text); if (err == null) { text = ""; show = false } }) { Text(if (text.isBlank()) "Paste" else "Save") }
                 if (kind == KeyKind.METAFORGE) OutlinedButton({ vm.testKey(kind) }) { Text("Test") }
-                if (info?.set == true) TextButton({ vm.clearKey(kind) }) { Text("Remove") }
+                if (info?.set == true || info?.unreadable == true) TextButton({ vm.clearKey(kind) }) { Text("Remove") }
             }
             test?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }

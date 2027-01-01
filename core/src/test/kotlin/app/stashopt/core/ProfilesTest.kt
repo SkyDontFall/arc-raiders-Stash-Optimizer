@@ -52,8 +52,9 @@ class ProfilesTest {
         assertEquals(388, r.profiles[0].state.slots)
     }
 
+    /** Also one with the background sync switch, which was part of an account up to 2.4.3. */
     @Test fun oldBackupStillReads() {
-        val v1 = """{"format":"stash-optimizer-backup","version":1,"savedAt":3,"state":{"slots":250}}"""
+        val v1 = """{"format":"stash-optimizer-backup","version":1,"savedAt":3,"state":{"slots":250,"bgSync":true,"bgUnmetered":true}}"""
         val r = Backup.decode(v1, null) as Backup.Result.Ok
         assertEquals(250, r.state.slots)
         assertTrue(r.profiles.isEmpty())

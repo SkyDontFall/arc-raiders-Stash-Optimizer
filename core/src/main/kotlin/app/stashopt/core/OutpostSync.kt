@@ -116,6 +116,11 @@ object OutpostSync {
         return out.copy(furnSynced = synced)
     }
 
+    /** Marks the starter pieces as owned (one each). A piece the user already has keeps its count. */
+    fun withStarters(s: AppState, goals: List<Goal>): AppState =
+        goals.filter { it.g == Groups.FURNITURE && it.how?.contains('S') == true && it.id !in s.owned }
+            .fold(s) { a, g -> withOwnedQty(a, g.id, 1, g.item) }
+
     /**
      * Sets how many of furniture goal [id] the user owns. Owned storage pieces with a known size go
      * into the storage plan, one entry per piece. [item] is the goal's item id, when known.

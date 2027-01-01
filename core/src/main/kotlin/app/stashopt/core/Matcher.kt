@@ -24,8 +24,11 @@ class Matcher(items: Collection<GameItem>) {
     /** The display name of a MetaForge id, or null. */
     fun nameOf(id: String?): String? = id?.let { ids[it]?.n }
 
-    /** Returns the MetaForge id, or null if nothing matches well enough. */
-    fun match(id: String?, name: String?, manual: Map<String, String> = emptyMap()): String? {
+    /**
+     * Returns the MetaForge id, or null if nothing matches well enough. [byWords] false leaves out the
+     * word overlap: an item the game data doesn't know stays unmatched instead of counting as another one.
+     */
+    fun match(id: String?, name: String?, manual: Map<String, String> = emptyMap(), byWords: Boolean = true): String? {
         val idKey = id?.trim()?.lowercase()
         if (!idKey.isNullOrEmpty()) {
             manual[manualKey(idKey)]?.let { if (it in ids) return it }
@@ -39,6 +42,7 @@ class Matcher(items: Collection<GameItem>) {
             if (k.isEmpty()) continue
             byName[k]?.let { return it }
         }
+        if (!byWords) return null
         for (cand in listOfNotNull(name, idKey?.replace('_', ' ')?.replace('-', ' '))) {
             val w = wordSet(cand)
             if (w.isEmpty()) continue

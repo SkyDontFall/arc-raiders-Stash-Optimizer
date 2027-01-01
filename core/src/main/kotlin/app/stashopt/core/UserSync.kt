@@ -255,35 +255,6 @@ object UserSync {
         return out
     }
 
-    /**
-     * The website's /api/me/progress (if it answers the app's key): the game level and the Outpost
-     * designs researched (goal ids of research goals of kind "design"). Lenient; nulls when absent.
-     */
-    fun meProgress(body: String, goals: List<Goal>): Pair<Int?, Set<String>> {
-        val r = root(body) as? JsonObject ?: return null to emptySet()
-        val level = ((r["player"] as? JsonObject)?.num("level") ?: r.num("playerLevel", "level"))?.toInt()?.takeIf { it in 1..999 }
-        val designs = goals.filter { it.g == Groups.RESEARCH && it.k == "design" }
-        val byKey = designs.associateBy { plain(it.n) }
-        val out = HashSet<String>()
-        fun scan(e: JsonElement?, inDesigns: Boolean, depth: Int) {
-            if (e == null || depth > 5) return
-            when (e) {
-                is JsonArray -> e.take(500).forEach { scan(it, inDesigns, depth + 1) }
-                is JsonObject -> {
-                    if (inDesigns) {
-                        val (id, name) = ids(e)
-                        val done = e.flag(*DONE_KEYS) ?: true
-                        if (done) (name?.let { byKey[plain(it)] } ?: id?.let { byKey[plain(it.replace('_', ' ').replace('-', ' '))] })?.let { out += it.id }
-                    }
-                    for ((k, v) in e) if (v is JsonArray || v is JsonObject) scan(v, inDesigns || k.contains("design", true), depth + 1)
-                }
-                is JsonPrimitive -> if (inDesigns && e.isString) byKey[plain(e.content.replace('_', ' ').replace('-', ' '))]?.let { out += it.id }
-            }
-        }
-        scan(r, false, 0)
-        return level to out
-    }
-
     /** Outpost rooms installed, worked out from the Research Station level (one room per level). */
     fun outpostRoomsDone(researchLevel: Int, goals: List<Goal>): Set<String> =
         goals.filter { g -> g.g == Groups.OUTPOST && g.id.substringAfterLast('_').toIntOrNull()?.let { it <= researchLevel } == true }.map { it.id }.toSet()

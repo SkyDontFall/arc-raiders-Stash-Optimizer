@@ -47,6 +47,13 @@ class UiPrefs private constructor(private val p: SharedPreferences) {
     val mapCols: StateFlow<Int> = _mapCols
     fun setMapCols(n: Int) { p.edit().putInt("map_cols", n).apply(); _mapCols.value = n }
 
+    // ---- Background sync: one switch for the phone, for all accounts ----
+    data class BgSync(val on: Boolean = false, val unmetered: Boolean = false)
+    private val _bgSync = MutableStateFlow(if (p.contains("bg_sync")) BgSync(p.getBoolean("bg_sync", false), p.getBoolean("bg_unmetered", false)) else null)
+    /** Null until it was set once. */
+    val bgSync: StateFlow<BgSync?> = _bgSync
+    fun setBgSync(b: BgSync) { p.edit().putBoolean("bg_sync", b.on).putBoolean("bg_unmetered", b.unmetered).apply(); _bgSync.value = b }
+
     // ---- Collapsible sections: open or closed, remembered per section ----
     private val _sections = MutableStateFlow(p.getStringSet("sections", emptySet())!!.associate { it.substringAfter(':') to it.startsWith("open:") })
     /** Section key to open (true) or closed (false); absent = the section's default. */

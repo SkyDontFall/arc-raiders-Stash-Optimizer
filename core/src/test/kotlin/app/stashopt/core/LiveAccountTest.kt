@@ -19,7 +19,7 @@ class LiveAccountTest {
         assertTrue(pages.dropLast(1).all { it.hasMore }); assertFalse(pages.last().hasMore)
         val entries = pages.flatMap { it.entries }
         assertEquals(372, entries.size + pages.sumOf { it.skippedResearch })
-        val unmatched = entries.filter { m.match(it.id, it.name) == null }.map { it.name ?: it.id }
+        val unmatched = entries.filter { m.match(it.id, it.name, byWords = false) == null }.map { it.name ?: it.id }
         println("STASH stacks=${entries.size} research=${pages.sumOf { it.skippedResearch }} capacity=${pages.first().capacity} used=${pages.first().used} unmatched=$unmatched")
         // ARC Tracker sends data.slots {used: 372, max: 388} (read since 2.3).
         assertEquals(388, pages.first().capacity)

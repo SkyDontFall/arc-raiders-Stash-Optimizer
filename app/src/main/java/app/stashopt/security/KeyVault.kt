@@ -20,7 +20,8 @@ enum class KeyKind(val pref: String, val prefix: String?, val label: String) {
     METAFORGE("metaforge", null, "MetaForge API key"),
 }
 
-data class KeyInfo(val set: Boolean, val last4: String)
+/** [unreadable]: a key is saved, but the phone couldn't unlock it just now. */
+data class KeyInfo(val set: Boolean, val last4: String, val unreadable: Boolean = false)
 
 private val Context.secureStore by preferencesDataStore(name = "secure_keys")
 
@@ -31,10 +32,6 @@ private val Context.secureStore by preferencesDataStore(name = "secure_keys")
  * Nothing in here logs a key.
  */
 class KeyVault(private val ctx: Context) {
-    /** True when stored keys could not be decrypted and were wiped. */
-    @Volatile var wasReset = false
-        private set
-
     private var aeadCache: Aead? = null
 
     /**
@@ -59,33 +56,36 @@ class KeyVault(private val ctx: Context) {
         return handle.getPrimitive(RegistryConfiguration.get(), Aead::class.java).also { aeadCache = it }
     }
 
-    suspend fun get(kind: KeyKind, profile: String = active): String? {
+    suspend fun get(kind: KeyKind, profile: String = active): String? = read(kind, profile).getOrNull()
+
+    /**
+     * Fails when the key is saved but can't be read: Keystore key lost (new phone, lock-screen change,
+     * OS update), data damaged, or key storage busy for a moment. So nothing is deleted here; [set]
+     * starts key storage over when it really no longer works.
+     */
+    private suspend fun read(kind: KeyKind, profile: String): Result<String?> = try {
         val name = prefName(kind, profile)
-        val enc = ctx.secureStore.data.first()[stringPreferencesKey(name)] ?: return null
-        return try {
-            val ct = Base64.decode(enc, Base64.NO_WRAP)
-            String(aead().decrypt(ct, name.toByteArray()), Charsets.UTF_8)
-        } catch (e: Exception) {
-            // Keystore key lost (new phone, lock-screen change, OS update) or data damaged.
-            wipeAll()
-            wasReset = true
-            null
-        }
+        Result.success(ctx.secureStore.data.first()[stringPreferencesKey(name)]?.let {
+            String(aead().decrypt(Base64.decode(it, Base64.NO_WRAP), name.toByteArray()), Charsets.UTF_8)
+        })
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        Result.failure(e)
     }
 
-    suspend fun info(kind: KeyKind, profile: String = active): KeyInfo {
-        val k = get(kind, profile)
-        return if (k.isNullOrEmpty()) KeyInfo(false, "") else KeyInfo(true, k.takeLast(4))
-    }
+    suspend fun info(kind: KeyKind, profile: String = active): KeyInfo = read(kind, profile).fold(
+        { k -> if (k.isNullOrEmpty()) KeyInfo(false, "") else KeyInfo(true, k.takeLast(4)) },
+        { KeyInfo(false, "", unreadable = true) },
+    )
 
+    /** Saves a key. Throws when key storage doesn't work even after starting it over. */
     suspend fun set(kind: KeyKind, value: String, profile: String = active) {
         val name = prefName(kind, profile)
-        val ct = try {
-            aead().encrypt(value.toByteArray(Charsets.UTF_8), name.toByteArray())
-        } catch (e: Exception) {
-            wipeAll()
-            aeadCache = null
-            aead().encrypt(value.toByteArray(Charsets.UTF_8), name.toByteArray())
+        fun encrypt() = aead().encrypt(value.toByteArray(Charsets.UTF_8), name.toByteArray())
+        val ct = try { encrypt() } catch (e: Exception) {
+            // Starting over deletes every key, so first give a passing error time to pass.
+            kotlinx.coroutines.delay(1000)
+            try { encrypt() } catch (e: Exception) { wipeAll(); encrypt() }
         }
         ctx.secureStore.edit { it[stringPreferencesKey(name)] = Base64.encodeToString(ct, Base64.NO_WRAP) }
     }
@@ -93,8 +93,6 @@ class KeyVault(private val ctx: Context) {
     suspend fun clear(kind: KeyKind, profile: String = active) {
         ctx.secureStore.edit { it.remove(stringPreferencesKey(prefName(kind, profile))) }
     }
-
-    fun acknowledgeReset() { wasReset = false }
 
     private suspend fun wipeAll() {
         ctx.secureStore.edit { p: androidx.datastore.preferences.core.MutablePreferences -> p.clear() }
@@ -139,8 +137,5 @@ class KeyVault(private val ctx: Context) {
             if (v.length < kind.prefix!!.length + 16) return Cleaned.Bad("That key looks cut short. Copy the whole key and paste it again.")
             return Cleaned.Ok(kind, v, kind != intended)
         }
-
-        /** Basic shape check before saving. Never echoes the key back. */
-        fun check(kind: KeyKind, value: String): String? = (clean(kind, value) as? Cleaned.Bad)?.why
     }
 }
