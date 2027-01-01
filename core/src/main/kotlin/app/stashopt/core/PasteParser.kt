@@ -7,13 +7,15 @@ data class ParsedLine(val raw: String, val name: String?, val id: String?, val q
 /** Reads lines like "Metal Parts 87", "87 x Metal Parts", "Metal Parts: 87", or a JSON array. */
 object PasteParser {
     private const val MAX_LINES = 2000
+    private val spaces = Regex("\\s+")
     private val lead = Regex("^(\\d[\\d,.]*)\\s*[x×*]?\\s+(.+)$", RegexOption.IGNORE_CASE)
     private val trail = Regex("^(.+?)\\s*(?:[:=x×*-]|\\s)\\s*(\\d[\\d,.]*)$", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): List<ParsedLine> {
         val t = text.trim().take(1_000_000)
         if (t.startsWith("[") || t.startsWith("{")) parseJson(t)?.let { return it }
-        return t.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(MAX_LINES).mapNotNull { line ->
+        // One space at most: the patterns below take far too long on a long run of spaces.
+        return t.lineSequence().map { it.replace(spaces, " ").trim() }.filter { it.isNotEmpty() }.take(MAX_LINES).mapNotNull { line ->
             lead.matchEntire(line)?.let { m -> return@mapNotNull ParsedLine(line, clean(m.groupValues[2]), null, num(m.groupValues[1])) }
             trail.matchEntire(line)?.let { m -> return@mapNotNull ParsedLine(line, clean(m.groupValues[1]), null, num(m.groupValues[2])) }
             null
