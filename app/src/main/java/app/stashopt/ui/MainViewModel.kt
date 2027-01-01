@@ -354,7 +354,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } catch (_: Exception) {}
     }
 
-    fun clearKey(kind: KeyKind) = viewModelScope.launch { vault.clear(kind); refreshKeyInfo(); if (kind != KeyKind.METAFORGE) setConn(null, ""); say("${kind.label} removed") }
+    fun clearKey(kind: KeyKind) = viewModelScope.launch {
+        try { vault.clear(kind) } catch (e: java.io.IOException) { say("Couldn't remove the key. Check that the phone has free storage."); return@launch }
+        refreshKeyInfo()
+        if (kind != KeyKind.METAFORGE) setConn(null, "")
+        say("${kind.label} removed")
+    }
 
     fun testKey(kind: KeyKind) = if (kind == KeyKind.METAFORGE) viewModelScope.launch {
         keyTest.value = keyTest.value + (kind to "Testing…")

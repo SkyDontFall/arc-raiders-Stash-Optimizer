@@ -174,27 +174,27 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     /** Adds an account (with its API key when given) and opens it. Returns an error to show, or null. */
     suspend fun addProfile(name: String, apiKey: String?): String? {
-        val r = lock.withLock { Profiles.add(_profiles.value, name) }
-        return when (r) {
-            is Profiles.Change.Bad -> r.why
-            is Profiles.Change.Ok -> {
-                try {
+        val id = lock.withLock {
+            when (val r = Profiles.add(_profiles.value, name)) {
+                is Profiles.Change.Bad -> return r.why
+                is Profiles.Change.Ok -> try {
+                    // Ids are used again: without a key, make sure none is left from a removed account.
                     if (apiKey != null) vault.set(app.stashopt.security.KeyKind.ARC_USER, apiKey, r.id)
-                    lock.withLock {
-                        withContext(Dispatchers.IO) {
-                            // A new account starts empty.
-                            writeStateFiles(listOf(stateFileFor(r.id) to AppState()))
-                            saveProfiles(r.list.copy(active = _profiles.value.active))
-                        }
+                    else vault.clear(app.stashopt.security.KeyKind.ARC_USER, r.id)
+                    withContext(Dispatchers.IO) {
+                        // A new account starts empty.
+                        writeStateFiles(listOf(stateFileFor(r.id) to AppState()))
+                        saveProfiles(r.list.copy(active = _profiles.value.active))
                     }
+                    r.id
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
-                    return "Couldn't save the new account on this phone. Check that it has free storage, then try again."
+                    return "Couldn't save the new account on this phone. Check that it has free storage, or restart it, then try again."
                 }
-                switchProfile(r.id)
-                null
             }
         }
+        switchProfile(id)
+        return null
     }
 
     suspend fun renameProfile(id: String, name: String): String? = lock.withLock {
@@ -225,8 +225,15 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
             }
         }
         if (r is Profiles.Change.Bad) return r.why
-        vault.clear(app.stashopt.security.KeyKind.ARC_USER, id)
+        clearKeyOf(id)
         return null
+    }
+
+    /** Deletes a removed account's API key. */
+    private suspend fun clearKeyOf(id: String) {
+        try { vault.clear(app.stashopt.security.KeyKind.ARC_USER, id) } catch (e: java.io.IOException) {
+            problems.trySend("An account was removed, but its API key couldn't be deleted from this phone. Delete that key on arctracker.io.")
+        }
     }
 
     private fun deleteStateFile(id: String) {
@@ -685,7 +692,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
                 old.filter { it !in keep }
             }
         } ?: return false
-        for (id in gone) vault.clear(app.stashopt.security.KeyKind.ARC_USER, id)
+        for (id in gone) clearKeyOf(id)
         return true
     }
 }
