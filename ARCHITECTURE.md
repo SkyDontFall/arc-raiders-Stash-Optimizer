@@ -10,7 +10,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
 
 ## Status
-v2.4.2 (code 20) released: first release on the 2026 signing key, furniture item lists (plan 2.4 done; 2.5 item 1 shipped early as 2.4.1). Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
+v2.4.3 (code 21) released: stashes over their limit count overflow. v2.4.2: first release on the 2026 signing key, furniture item lists (plan 2.4 done; 2.5 item 1 shipped early as 2.4.1). Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
 Build: `./gradlew :core:test` ; `./gradlew :app:assembleRelease` (needs sdk.dir in local.properties; signing via STASHOPT_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD env or keystore.properties).
 
 ## Code map
@@ -89,7 +89,7 @@ MetaForge: items, prices, recipes, icons. MetaForge quests are stale (missing ~3
 - Icons on every item mention (20/32/44); blueprint = product icon + corner mark; fallback rarity tile + initials.
 
 ## Roadmap (in order)
-- [x] Stash over its limit (R, 2027-01-01; on main, not released yet): overflow stacks count in used slots, Today and map show "N over", sell steps are marked until it all fits; Overflow sheet no longer calls extra stacks of one item "couldn't be matched" M
+- [x] Stash over its limit (R, 2027-01-01; released v2.4.3): overflow stacks count in used slots, Today and map show "N over", sell steps are marked until it all fits; Overflow sheet no longer calls extra stacks of one item "couldn't be matched" M
 - [x] 1.5.1 game data error on every launch (quiet auto refresh, retries, clearer errors)
 - [x] Plan-tab nav bug; tick+Done -> one state; stash size picker + Ermal expansions (shipped in 2.0)
 - [x] stash categories + sort options; theme picker (shipped in 2.0)
