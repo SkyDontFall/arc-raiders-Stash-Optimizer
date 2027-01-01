@@ -1,16 +1,13 @@
 package app.stashopt.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -23,24 +20,6 @@ fun syncedAgo(at: Long): String {
     if (at <= 0) return "Not synced yet"
     val mins = ((System.currentTimeMillis() - at) / 60000).coerceAtLeast(0)
     return when { mins < 60 -> "Synced $mins min ago"; mins < 2880 -> "Synced ${mins / 60} h ago"; else -> "Synced ${mins / 1440} days ago" }
-}
-
-/** The account name under the screen title ("Main ▾"). Hidden until there is a second account. */
-@Composable
-fun ProfileTitle(vm: MainViewModel, title: String) {
-    val profiles by vm.profiles.collectAsStateWithLifecycle()
-    var open by remember { mutableStateOf(false) }
-    Column {
-        Text(title)
-        if (profiles.many) Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable { vm.loadProfileSummaries(); open = true },
-        ) {
-            Text(profiles.activeProfile.name, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Icon(Icons.Filled.ArrowDropDown, "Switch account", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        }
-    }
-    if (open) ProfileSheet(vm) { open = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

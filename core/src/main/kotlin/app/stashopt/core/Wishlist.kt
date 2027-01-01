@@ -148,14 +148,6 @@ object Wishlist {
         }
     }
 
-    /** Moves a wish to [to] (0 = top). */
-    fun move(s: AppState, k: String, to: Int): AppState {
-        val o = order(s).toMutableList()
-        if (!o.remove(k)) return s
-        o.add(to.coerceIn(0, o.size), k)
-        return s.copy(wishOrder = o)
-    }
-
     /** Applies a new order to some of the wishes (one section after a drag); the others keep their places. */
     fun reorder(s: AppState, subset: List<String>): AppState {
         val o = order(s); val set = subset.toSet()

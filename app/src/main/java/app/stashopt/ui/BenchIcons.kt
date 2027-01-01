@@ -118,8 +118,6 @@ private val GLYPH_INK = Color(0xFFA9ABB1)
 /** I, II, III, IV... as the workshop shows levels. */
 fun roman(n: Int): String = listOf("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII").getOrElse(n) { n.toString() }
 
-fun hasBenchIcon(id: String) = id in GLYPHS
-
 /** The station's glyph on a round dark chip, like the game's workshop bar. */
 @Composable
 fun BenchIcon(id: String, size: Dp = 36.dp, modifier: Modifier = Modifier) {
