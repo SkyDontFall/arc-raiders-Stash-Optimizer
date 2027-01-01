@@ -56,6 +56,8 @@ fun WishlistTab(vm: MainViewModel, d: GameData, s: AppState) {
     var local by remember(savingKeys) { mutableStateOf(savingKeys) }
     var dragKey by remember { mutableStateOf<String?>(null) }
     var dragDy by remember { mutableFloatStateOf(0f) }
+    // A list that changes mid-drag restarts the drag code without an end call: let the row go.
+    LaunchedEffect(savingKeys) { dragKey = null; dragDy = 0f }
     var rowH by remember { mutableFloatStateOf(1f) }
     val byKey = saving.associateBy { it.wish.key }
 
@@ -84,7 +86,7 @@ fun WishlistTab(vm: MainViewModel, d: GameData, s: AppState) {
                     SwipeWish(vm, p, ready = false) {
                         WishRow(d, p, s, lifted = dragging, onEdit = { editing = k }) {
                             Icon(Icons.Filled.DragHandle, "Drag to reorder", tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(48.dp).padding(12.dp).pointerInput(k) {
+                                modifier = Modifier.size(48.dp).padding(12.dp).pointerInput(k, savingKeys) {
                                     detectDragGestures(
                                         onDragStart = { dragKey = k; dragDy = 0f },
                                         onDragEnd = { vm.reorderWishes(local); dragKey = null; dragDy = 0f },

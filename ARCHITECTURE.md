@@ -51,7 +51,7 @@ app/src/main/java/app/stashopt/
 - widget/StashWidget.kt (collects the state inside provideContent; shows the sync date and time), work/Jobs.kt (background sync).
 assets: gamedata.json (MetaForge snapshot), arctracker.json (tools/at/build_arctracker.py from research.txt), community.json, icons/
 tools/: extract_community.py, at/ (ARC Tracker data builder)
-releases/: signed APKs + notes/<ver>.md. .github/workflows/release.yml: publishes missing Releases (no build, no keystore on CI). test.yml: `:core:test` on every push and pull request.
+releases/: signed APKs + notes/<ver>.md. .github/workflows/release.yml: publishes missing Releases (no build, no keystore on CI). test.yml: `:core:test` and a debug compile of the app on every push and pull request.
 
 ## Data sources
 ARC Tracker REST (docs arctracker.io/developers/docs). User, scoped key:
@@ -74,7 +74,11 @@ MetaForge: items, prices, recipes, icons. MetaForge quests are stale (missing ~3
 ## Design decisions
 - Saved stashes (audit, 2027-01): a file that can't be read is renamed to `<name>.bad<time>`, then the account starts empty; a failed write is reported (Repository.problems -> snackbar) and no success message shows. Restoring accounts writes all files or none.
 - Account checks for a write sit inside the Repository lock (update(profile =), syncInto), so a switch can't slip in between. Each account's sync uses its own hand-picked matches.
-- Undo: a change that isn't an undo step (background sync, workshop and quest sync, Outpost code, hand-picked match) also goes into the undo copies, so Undo never removes it. After a background sync, Undo therefore keeps the synced stash and only takes back other choices. A pull to refresh or a reviewed sync is an undo step itself.
+- Undo: a change that isn't an undo step (background sync, workshop and quest sync, Outpost code, hand-picked match) also goes into the undo copies, so Undo never removes it. The copies live in core/UndoHistory.kt. After a background sync, Undo therefore keeps the synced stash and only takes back other choices. A pull to refresh or a reviewed sync is an undo step itself. Undo, a sync and an account switch clear Today's step cards (vm.recent), so a step is never put back twice.
+- Station levels (second audit, 2027-01-02, R): the one exception to "a sync never un-does a goal". A level from ARC Tracker or set by hand marks later upgrades of that station not done (GoalStates.stationLevels), because a station can be reset.
+- Blueprints: crafts whose blueprint isn't learned are left out of the plan (GameData.blueprintMissing, also used by the Workshop craft list). Nothing is locked until a sync reports learned blueprints.
+- Restoring accounts keeps an API key only for the same account id and name (Profiles.keysToClear): ids are used again after an account is removed.
+- MainViewModel's init block stays last in the class: its coroutines start at once and would read properties that aren't set yet (crash at launch, found before release).
 - The planner never spends items it makes in the same plan, so craft steps work in any order; the next plan suggests the follow-up craft.
 - Background sync switch: once per phone (UiPrefs.bgSync), not in AppState or backups. First start after 2.4.3 reads it from the WorkManager job.
 - KeyVault.get never deletes keys: a failed read can pass. Settings warns while a saved key can't be unlocked; only saving a key resets key storage, after a second try fails too.
@@ -95,6 +99,7 @@ MetaForge: items, prices, recipes, icons. MetaForge quests are stale (missing ~3
 - Icons on every item mention (20/32/44); blueprint = product icon + corner mark; fallback rarity tile + initials.
 
 ## Roadmap (in order)
+- [x] Second audit, 11 fixes (R, 2027-01-02; merged, not released): learned blueprints, double undo, station levels going down, restore keys, partly failed syncs named, wishlist drag, CI app compile, undo tests, empty shelves, backup without a file, double taps; plus the launch crash M
 - [x] Stash over its limit (R, 2027-01-01; released v2.4.3): overflow stacks count in used slots, Today and map show "N over", sell steps are marked until it all fits; Overflow sheet no longer calls extra stacks of one item "couldn't be matched" M
 - [x] 1.5.1 game data error on every launch (quiet auto refresh, retries, clearer errors)
 - [x] Plan-tab nav bug; tick+Done -> one state; stash size picker + Ermal expansions (shipped in 2.0)

@@ -59,4 +59,11 @@ class ProfilesTest {
         assertEquals(250, r.state.slots)
         assertTrue(r.profiles.isEmpty())
     }
+
+    @Test fun restoreKeepsKeysOnlyOfTheSameAccounts() {
+        val old = ProfileList(listOf(Profile("main", "Main"), Profile("p2", "Alt"), Profile("p3", "Third")))
+        val new = ProfileList(listOf(Profile("main", "main"), Profile("p2", "Friend")))
+        assertEquals(listOf("p2", "p3"), Profiles.keysToClear(old, new))
+        assertEquals(emptyList<String>(), Profiles.keysToClear(old, old))
+    }
 }

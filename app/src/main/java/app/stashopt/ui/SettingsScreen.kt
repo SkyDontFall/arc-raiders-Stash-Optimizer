@@ -109,7 +109,7 @@ fun SettingsScreen(vm: MainViewModel, openDebug: () -> Unit, fix: (Int) -> Unit,
                     "${p.state.inv.size} item types in the stash, ${p.state.goals.size} goals ticked, ${p.state.furn.size} furniture pieces, stash size ${p.state.slots}.\n\n" +
                     "This replaces what's in the open account now. You can undo it right after."
                 else saved + p.profiles.joinToString("\n") { "${it.name}: ${it.state.inv.size} item types, stash size ${it.state.slots}" } +
-                    "\n\nThis replaces every account in the app now, and can't be undone. API keys of accounts in the backup are kept; you'll need to add keys for any new ones.")
+                    "\n\nThis replaces every account in the app now, and can't be undone. An API key is kept only when its account has the same name in the backup; you'll need to add keys for the others.")
             },
             confirmButton = { TextButton(vm::confirmRestore) { Text("Restore") } },
             dismissButton = { TextButton(vm::cancelRestore) { Text("Cancel") } },

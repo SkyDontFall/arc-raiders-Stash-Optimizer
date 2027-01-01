@@ -171,4 +171,24 @@ class OptimizerTest {
         val m = opt.map(s, opt.plan(s), after = false)
         assertEquals(210, m.groups.sumOf { it.slots.size })
     }
+
+    @Test fun onlyCraftsWithLearnedBlueprints() {
+        val d = data.copy(items = data.items + GameItem("heavy-ammo-bp", "Heavy Ammo Blueprint", "Blueprint") +
+            GameItem("anvil-bp", "Anvil Blueprint", "Blueprint") + GameItem("anvil-i", "Anvil I", "Weapon") + GameItem("anvil-ii", "Anvil II", "Weapon"))
+        val s = AppState(inv = mapOf("metal-parts" to 52, "chemicals" to 2))
+        fun crafts(learned: Set<String>) = Optimizer(d).plan(s.copy(learned = learned)).crafts.map { it.id }
+        assertEquals(listOf("heavy-ammo"), crafts(emptySet())) // nothing synced yet: nothing locked
+        assertEquals(emptyList<String>(), crafts(setOf("other")))
+        assertEquals(listOf("heavy-ammo"), crafts(setOf("heavy-ammo")))
+        assertTrue(d.blueprintMissing(d.byId.getValue("anvil-i"), setOf("other")))
+        assertFalse(d.blueprintMissing(d.byId.getValue("anvil-ii"), setOf("other")))
+        assertFalse(d.blueprintMissing(d.byId.getValue("metal-parts"), setOf("other")))
+    }
+
+    @Test fun craftWithoutMaterialsMakesNothing() {
+        val s = AppState(inv = mapOf("metal-parts" to 52, "chemicals" to 2))
+        val once = PlanSteps.craft(s, opt.plan(s).crafts)
+        assertTrue((once.inv["heavy-ammo"] ?: 0) > 0)
+        assertEquals(once, PlanSteps.craft(once, opt.plan(s).crafts))
+    }
 }

@@ -151,7 +151,7 @@ private fun StationCard(vm: MainViewModel, d: GameData, s: AppState, st: Station
                     Text((if (st.max == 0) "Recipes" else "Level $l") + if (locked) " (not built yet)" else "", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 4.dp))
                     Box(Modifier.padding(top = 2.dp)) { TileRow(d, its.associate { it.id to it.q }, width = 44.dp, showNames = false) }
                     // Learned blueprints come from ARC Tracker; until a sync reports some, nothing is shown as locked.
-                    val notLearned = if (s.learned.isEmpty()) emptyList() else its.filter { it.id !in s.learned && d.items.any { b -> b.t == "Blueprint" && Matcher.norm(b.n) == Matcher.norm(it.n + " blueprint") } }
+                    val notLearned = its.filter { d.blueprintMissing(it, s.learned) }
                     if (notLearned.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                         Icon(Icons.Filled.Lock, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(" Blueprint not learned: " + notLearned.joinToString(", ") { it.n }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

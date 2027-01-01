@@ -95,7 +95,7 @@ class Optimizer(private val data: GameData) {
         val made = HashMap<String, Int>()
         val cands = data.items.filter {
             it.rc != null && it.rc.isNotEmpty() && it.id !in s.never &&
-                (it.t in Types.CRAFTABLE || (s.gear && Types.kind(it) == Kind.GEAR)) && benchOk(it, s)
+                (it.t in Types.CRAFTABLE || (s.gear && Types.kind(it) == Kind.GEAR)) && benchOk(it, s) && !data.blueprintMissing(it, s.learned)
         }
 
         // 1. Crafting, greedy: at most 120 rounds, k at most 200. Items made here are never spent here, so the

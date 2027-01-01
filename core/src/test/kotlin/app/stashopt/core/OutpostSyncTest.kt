@@ -71,4 +71,14 @@ class OutpostSyncTest {
         assertFalse("f_study_piano" in s.owned)
         assertEquals(3, s.furn.count { it.uid.startsWith("diner_cupboard_own") })
     }
+
+    @Test fun emptiedShelvesCountAsEmpty() {
+        val m = Matcher(listOf(GameItem("potted-plant", "Potted Plant", "Trinket")))
+        val full = OutpostSync.parse(body, goals, stations)!!
+        val s = OutpostSync.withDisplayed(AppState(), full, m)
+        assertEquals(mapOf("potted-plant" to 2), s.out)
+        assertEquals(emptyMap<String, Int>(), OutpostSync.withDisplayed(s, full.copy(decorations = emptyMap()), m).out)
+        // No furniture in the answer says nothing about the shelves.
+        assertEquals(s, OutpostSync.withDisplayed(s, full.copy(decorations = emptyMap(), furniture = emptyMap()), m))
+    }
 }

@@ -85,19 +85,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** True while game data is being downloaded. */
     val updatingData: StateFlow<Boolean> = banner.map { it?.state == DataBanner.State.RUNNING }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    init {
-        viewModelScope.launch { for (p in repo.problems) { _msgs.subscriptionCount.first { it > 0 }; say(p) } }
-        viewModelScope.launch { migrateBgSync() }
-        viewModelScope.launch {
-            repo.ensureLoaded()
-            refreshKeyInfo()
-            // First open after an install or update, data older than a week, or data with parts missing:
-            // fetch the latest game data once so the app starts from a complete base.
-            // Quiet: the app already has game data, so a failed automatic try doesn't interrupt.
-            if (repo.needsAutoRefresh(BuildConfig.VERSION_CODE) && online()) refreshData(quiet = true)
-        }
-    }
-
     fun refreshKeyInfo() = viewModelScope.launch {
         keys.value = KeyKind.entries.associateWith { vault.info(it) }
         keysUnreadable.value = keys.value.values.any { it.unreadable }
@@ -111,29 +98,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try { StashWidget().updateAll(getApplication()) } catch (_: Exception) {}
     }
 
-    fun undo() = viewModelScope.launch { if (repo.undo()) say("Undone") else say("Nothing to undo") }
+    fun undo() = viewModelScope.launch {
+        // The cards go too: their own Undo would put the same items back a second time.
+        if (repo.undo()) { clearRecent(); say("Undone") } else say("Nothing to undo")
+    }
 
     private fun diff(a: Map<String, Int>, b: Map<String, Int>): Map<String, Int> =
         (a.keys + b.keys).associateWith { (b[it] ?: 0) - (a[it] ?: 0) }.filterValues { it != 0 }
 
     /** A step action that changes the stash: recorded so its card can undo exactly it, whatever came after. */
-    private fun act(key: String, label: String, msg: String, fn: (AppState) -> AppState) = viewModelScope.launch {
+    private fun act(key: String, label: String, msg: String, fn: (AppState) -> AppState) { viewModelScope.launch {
+        // A second tap before the new plan is ready would do the same step again.
+        val plan = computed.value?.plan
+        if (plan !== actedPlan) { actedPlan = plan; actedKeys.clear() }
+        if (!actedKeys.add(key)) return@launch
         var rec: Recent? = null
         val saved = repo.update { s -> fn(s).also { a -> rec = Recent(key, label, diff(s.inv, a.inv), diff(s.out, a.out)) } }
         rec?.takeIf { it.inv.isNotEmpty() || it.out.isNotEmpty() }?.let { r -> recent.value = recent.value.filter { it.key != key } + r }
         if (saved) say(msg, undo = true)
         updateWidget()
-    }
+    } }
+    private var actedPlan: Plan? = null
+    private val actedKeys = HashSet<String>()
 
     /** Puts back what one recent step changed. */
     fun undoRecent(r: Recent) = viewModelScope.launch {
         fun back(m: Map<String, Int>, d: Map<String, Int>) = HashMap(m).also { x -> d.forEach { (k, v) -> x[k] = Limits.qty(((x[k] ?: 0) - v).toLong()) } }.filterValues { it > 0 }
         repo.update { s -> s.copy(inv = back(s.inv, r.inv), out = back(s.out, r.out)) }
         recent.value = recent.value - r
+        actedKeys.remove(r.key)
         say("Undone: ${r.label}")
         updateWidget()
     }
-    fun clearRecent() { recent.value = emptyList() }
+    fun clearRecent() { recent.value = emptyList(); actedKeys.clear() }
 
     // ---- Stash ----
     fun setQty(id: String, q: Int) = change { s -> s.copy(inv = s.inv + (id to Limits.qty(q))) }
@@ -236,10 +233,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Sets a station's level and marks its upgrades up to that level as done (and later ones as not done). */
     fun setStationLevel(st: String, level: Int?) = change { s ->
-        val ups = data.value?.goals?.filter { it.st == st } ?: emptyList()
-        val done = if (level == null) s.done else s.done - ups.filter { it.lv > level }.map { it.id }.toSet() + ups.filter { it.lv in 1..level }.map { it.id }
-        val goals = if (level == null) s.goals else s.goals - ups.filter { it.lv <= level }.map { it.id }.toSet()
-        s.copy(bench = if (level == null) s.bench - st else s.bench + (st to level), done = done, goals = goals)
+        if (level == null) s.copy(bench = s.bench - st) else GoalStates.stationLevels(s, mapOf(st to level), data.value?.goals.orEmpty())
     }
 
     fun readHideoutLevels() = viewModelScope.launch {
@@ -276,7 +270,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             lastStashRaw = r.raw
             review.value = Review(Review.ARC, r.rows, r.capacity, r.used, r.extras, id)
             setConn(true, "Connected: ${r.rows.size} item types found in your stash.")
-            syncRest(id)
+            notRead(syncRest(id))?.let { say(it) }
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) {
             if (id == openAccount) {
@@ -454,7 +448,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun exportBackup(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
         try {
-            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(repo.exportBackup().toByteArray()) }
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt").let { it ?: throw java.io.IOException("No file to write to") }.use { it.write(repo.exportBackup().toByteArray()) }
             say("Backup saved (your keys are not in it)")
         } catch (e: Exception) { say("Couldn't save the backup there.") }
     }
@@ -545,6 +539,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** After the open account changed: per-account things on screen start fresh. */
     private suspend fun afterProfileChange() {
         review.value = null
+        clearRecent()
         hideoutNote.value = null
         keyTest.value = emptyMap()
         lastStashRaw = ""
@@ -581,8 +576,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         busy.value = null
     }
 
-    /** After the stash: the workshop, quests, projects, blueprints, profile, loadout and Outpost of account [id]. */
-    private suspend fun syncRest(id: String) {
+    /** After the stash: the workshop, quests, projects, blueprints, profile, loadout and Outpost of account [id]. Returns the parts that couldn't be read. */
+    private suspend fun syncRest(id: String): List<String> {
         val note = repo.syncHideout(id)
         stillOpen(id)
         hideoutNote.value = note
@@ -593,7 +588,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         outpostNeedsCode.value = r.outpostNeedsCode
         progressNote.value = if (r.missingScopes.isEmpty()) null
             else "To fill in ${r.missingScopes.distinct().joinToString(", ") { it.lowercase() }} automatically, make a new ARC Tracker API key with those ticked too."
+        return listOfNotNull("workshop levels".takeIf { note == Repository.HIDEOUT_FAILED_NOTE }) + r.failed.distinct()
     }
+    private fun notRead(parts: List<String>): String? =
+        if (parts.isEmpty()) null else "Couldn't read your ${parts.joinToString(", ")} from ARC Tracker, so they weren't updated. Try again later."
 
     /** What the last pull-to-refresh changed in the stash: item id to (count before, count after). Shown from the "Synced" line. */
     val syncChanges = MutableStateFlow<Map<String, Pair<Int, Int>>?>(null)
@@ -616,8 +614,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             stillOpen(id)
             val after = state.value.inv
             syncChanges.value = (before.keys + after.keys).mapNotNull { id -> val a = before[id] ?: 0; val b = after[id] ?: 0; if (a != b) id to (a to b) else null }.toMap()
-            syncRest(id)
-            if (saved) say("Synced with ARC Tracker")
+            val missed = notRead(syncRest(id))
+            if (missed != null) say(missed) else if (saved) say("Synced with ARC Tracker")
             updateWidget()
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { if (id == openAccount) say(Errors.arcTracker(e)) }
@@ -631,5 +629,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         out["ARC Tracker stash (first page, from the last sync)"] = lastStashRaw.ifEmpty { "Sync once to see it." }.take(6000)
         for ((k, v) in lastProgressRaw) out["ARC Tracker $k (from the last sync)"] = v
         debugRaw.value = out
+    }
+
+    // Last in the class: these start at once, so every property they read must already be set.
+    init {
+        viewModelScope.launch { for (p in repo.problems) { _msgs.subscriptionCount.first { it > 0 }; say(p) } }
+        viewModelScope.launch { migrateBgSync() }
+        // A sync replaces the stash: undoing a step done before it would change items twice.
+        viewModelScope.launch { state.map { it.lastSync }.distinctUntilChanged().collect { clearRecent() } }
+        viewModelScope.launch {
+            repo.ensureLoaded()
+            refreshKeyInfo()
+            // First open after an install or update, data older than a week, or data with parts missing:
+            // fetch the latest game data once so the app starts from a complete base.
+            // Quiet: the app already has game data, so a failed automatic try doesn't interrupt.
+            if (repo.needsAutoRefresh(BuildConfig.VERSION_CODE) && online()) refreshData(quiet = true)
+        }
     }
 }

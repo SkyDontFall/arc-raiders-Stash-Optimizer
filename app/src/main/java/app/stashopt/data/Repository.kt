@@ -93,7 +93,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state.asStateFlow()
     @Volatile private var matcher: Matcher? = null
-    private val history = ArrayDeque<AppState>()
+    private val history = UndoHistory()
     @Volatile var loaded = false
         private set
 
@@ -322,18 +322,15 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         fun next(s: AppState) = fn(s).let { StateSanitizer.clean(if (fromSync) it else StashSize.afterEdit(s, it), _data.value) }
         val before = _state.value
         val after = next(before)
-        if (!record) withContext(Dispatchers.Default) { for (i in history.indices) history[i] = next(history[i]) }
+        if (!record) withContext(Dispatchers.Default) { history.applyToAll(::next) }
         if (after == before) return true
-        if (record) { history.addLast(before); while (history.size > 40) history.removeFirst() }
+        if (record) history.record(before)
         _state.value = after
         return persist(stateFile, after)
     }
 
     suspend fun undo(): Boolean = lock.withLock {
-        // A background sync can make an undo copy the same as the stash now: skip those.
-        var prev = history.removeLastOrNull()
-        while (prev != null && prev == _state.value) prev = history.removeLastOrNull()
-        if (prev == null) return@withLock false
+        val prev = history.undo(_state.value) ?: return@withLock false
         _state.value = prev
         persist(stateFile, prev)
         true
@@ -436,7 +433,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
         val body = try { arcTracker.fetchUserHideout(profile) } catch (e: Exception) {
             return@withContext if (e is app.stashopt.net.HttpFailure && e.code == 403)
                 "To fill in workshop levels automatically, make a new ARC Tracker API key with Stash and Hideout ticked."
-            else "Couldn't read your workshop levels from ARC Tracker, so they weren't changed."
+            else HIDEOUT_FAILED_NOTE
         }
         if (d.stations.isEmpty()) return@withContext NO_STATIONS_NOTE
         val levels = Workshop.parseUserHideout(body, d.stations)
@@ -446,7 +443,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
             // Rooms come from the Outpost layout once it syncs; until then, one room per Research Station level.
             val rooms = if (s.outpostFrom.isEmpty()) UserSync.outpostRoomsDone(levels["research_station"] ?: 0, d.goals) else emptySet()
             val doneIds = d.goals.filter { g -> g.st != null && g.lv in 1..(levels[g.st] ?: 0) }.map { it.id } + rooms
-            GoalStates.syncDone(s.copy(bench = s.bench + levels, benchSynced = levels, arcStashLevel = stashLevel ?: s.arcStashLevel), doneIds)
+            GoalStates.syncDone(GoalStates.stationLevels(s, levels, d.goals).copy(benchSynced = levels, arcStashLevel = stashLevel ?: s.arcStashLevel), doneIds)
         }
         null
     }
@@ -525,8 +522,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
             if (code == null) null else "ARC Tracker's Outpost answer couldn't be read, so furniture counts weren't changed.", raw, needsCode = code == null)
         val now = System.currentTimeMillis()
         syncInto(profile) { s ->
-            val shown = OutpostSync.displayed(l, matcher ?: Matcher(d.items))
-            val withFurn = OutpostSync.owned(s, l.furniture).let { if (l.decorations.isNotEmpty()) it.copy(out = shown) else it }
+            val withFurn = OutpostSync.withDisplayed(OutpostSync.owned(s, l.furniture), l, matcher ?: Matcher(d.items))
             val bench = s.bench + l.stations.filter { (k, v) -> v > (s.bench[k] ?: -1) }
             val roomsDone = OutpostSync.roomsDone(l.rooms.size, d.goals)
             GoalStates.syncDone(withFurn.copy(bench = bench, outpostFrom = from,
@@ -662,6 +658,7 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
     companion object {
         const val STALE_MS = 7L * 24 * 60 * 60 * 1000
         const val RETRY_AFTER_FAIL_MS = 6L * 60 * 60 * 1000
+        const val HIDEOUT_FAILED_NOTE = "Couldn't read your workshop levels from ARC Tracker, so they weren't changed."
         const val NO_STATIONS_NOTE = "Your game data has no workshop stations to put your levels on. Update game data, then read your levels again."
     }
 
@@ -672,27 +669,28 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     /**
      * Restores a backup. An old one-account backup goes into the open account (an undo step).
-     * A backup with accounts replaces every account; keys of accounts that stay are kept, and
-     * keys of accounts the backup doesn't have are deleted. False when it couldn't be saved: then a
+     * A backup with accounts replaces every account; keys of accounts that stay (same id and name)
+     * are kept, all other account keys are deleted. False when it couldn't be saved: then a
      * backup with accounts has changed nothing.
      */
     suspend fun restore(r: Backup.Result.Ok): Boolean {
         if (r.profiles.isEmpty()) return update { r.state }
-        val gone = lock.withLock {
+        return lock.withLock {
             withContext(Dispatchers.IO) {
-                val old = _profiles.value.profiles.map { it.id }
+                val old = _profiles.value
+                val new = ProfileList(r.profiles.map { Profile(it.id, it.name) }, r.active)
                 val keep = r.profiles.map { it.id }.toSet()
                 try { writeStateFiles(r.profiles.map { stateFileFor(it.id) to StateSanitizer.clean(it.state, _data.value) }) }
-                catch (e: Exception) { return@withContext null }
-                old.filter { it !in keep }.forEach(::deleteStateFile)
-                saveProfiles(ProfileList(r.profiles.map { Profile(it.id, it.name) }, r.active))
+                catch (e: Exception) { return@withContext false }
+                // Before the accounts change, so no sync can use an old key for a restored account.
+                for (id in Profiles.keysToClear(old, new)) clearKeyOf(id)
+                old.profiles.map { it.id }.filter { it !in keep }.forEach(::deleteStateFile)
+                saveProfiles(new)
                 stateFile = stateFileFor(_profiles.value.active)
                 history.clear()
                 _state.value = StateSanitizer.clean(readStateFile(stateFile), _data.value)
-                old.filter { it !in keep }
+                true
             }
-        } ?: return false
-        for (id in gone) clearKeyOf(id)
-        return true
+        }
     }
 }

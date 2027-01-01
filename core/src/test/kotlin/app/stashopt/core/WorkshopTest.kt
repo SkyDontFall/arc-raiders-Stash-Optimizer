@@ -66,4 +66,13 @@ class WorkshopTest {
         assertTrue(Optimizer(d).plan(s.copy(bench = mapOf("research_station" to 0))).handIn.isEmpty())
         assertTrue(p.sells.none { it.id == "battered-paperback" })
     }
+
+    @Test fun aLowerStationLevelReopensItsUpgrades() {
+        val gs = (1..3).map { Goal("h_refiner_$it", Groups.WORKSHOP, "Refiner level $it", mapOf("a" to 1), st = "refiner", lv = it) } +
+            Goal("h_med_2", Groups.WORKSHOP, "Med level 2", mapOf("a" to 1), st = "med", lv = 2)
+        val s = AppState(bench = mapOf("refiner" to 3), done = gs.map { it.id }.toSet(), syncedDone = gs.map { it.id }.toSet())
+        val a = GoalStates.stationLevels(s, mapOf("refiner" to 1), gs)
+        assertEquals(1, a.bench["refiner"])
+        assertEquals(setOf("h_refiner_1", "h_med_2"), a.done); assertEquals(a.done, a.syncedDone)
+    }
 }

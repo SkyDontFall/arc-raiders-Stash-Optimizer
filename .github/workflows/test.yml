@@ -1,4 +1,4 @@
-# Runs the core unit tests on every push and pull request.
+# Runs the core unit tests and compiles the app on every push and pull request.
 name: Tests
 
 on: [push, pull_request]
@@ -16,4 +16,4 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - run: ./gradlew :core:test --console=plain
+      - run: ./gradlew :core:test :app:compileDebugKotlin --console=plain

@@ -98,6 +98,10 @@ object OutpostSync {
         return out
     }
 
+    /** Takes over what is on display. Nothing on display counts too, as long as the layout lists furniture. */
+    fun withDisplayed(s: AppState, l: OutpostLayout, matcher: Matcher): AppState =
+        if (l.decorations.isEmpty() && l.furniture.isEmpty()) s else s.copy(out = displayed(l, matcher))
+
     /** Outpost room goals (o_outpost_room_N) done for [rooms] installed, the base room counting as the first. */
     fun roomsDone(rooms: Int, goals: List<Goal>): Set<String> =
         goals.filter { g -> g.g == Groups.OUTPOST && g.id.substringAfterLast('_').toIntOrNull()?.let { it <= rooms } == true }.map { it.id }.toSet()

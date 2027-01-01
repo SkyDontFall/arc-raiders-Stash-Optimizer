@@ -62,6 +62,13 @@ object Profiles {
 
     fun switch(l: ProfileList, id: String): ProfileList = if (l.profiles.any { it.id == id }) l.copy(active = id) else l
 
+    /**
+     * Accounts of [old] whose API key must go when a restore puts [new] in place. Ids are used again, so
+     * the same id with another name is another account.
+     */
+    fun keysToClear(old: ProfileList, new: ProfileList): List<String> =
+        old.profiles.filter { o -> new.profiles.none { it.id == o.id && it.name.equals(o.name, ignoreCase = true) } }.map { it.id }
+
     /** Cleans a stored or restored list: valid ids, names, no repeats, at least Main, active one that exists. */
     fun clean(l: ProfileList?): ProfileList {
         val seen = HashSet<String>()

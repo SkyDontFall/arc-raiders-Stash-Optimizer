@@ -107,6 +107,13 @@ object GoalStates {
         GoalState.DONE -> s.copy(goals = s.goals - id, done = s.done + id, wishOrder = s.wishOrder - id)
     }
 
+    /** Sets station levels: upgrades up to each level are done, later ones aren't (an Expedition can reset a station). */
+    fun stationLevels(s: AppState, levels: Map<String, Int>, goals: List<Goal>): AppState {
+        val (reached, above) = goals.filter { it.st in levels }.partition { it.lv <= levels.getValue(it.st!!) }
+            .let { (r, a) -> r.map { it.id }.toSet() to a.map { it.id }.toSet() }
+        return s.copy(bench = s.bench + levels, done = s.done - above + reached, goals = s.goals - reached, syncedDone = s.syncedDone - above)
+    }
+
     /** Marks goals done from an ARC Tracker sync, with the sync badge. Never un-does anything. */
     fun syncDone(s: AppState, ids: Collection<String>): AppState =
         if (ids.isEmpty()) s else s.copy(goals = s.goals - ids.toSet(), done = s.done + ids, syncedDone = s.syncedDone + ids)
@@ -135,6 +142,15 @@ data class GameData(
     val byId: Map<String, GameItem> = items.associateBy { it.id }
     @kotlinx.serialization.Transient
     val goalById: Map<String, Goal> = goals.associateBy { it.id }
+    @kotlinx.serialization.Transient
+    private val blueprints: Set<String> = items.filter { it.t == "Blueprint" }.map { Matcher.norm(it.n) }.toSet()
+
+    /**
+     * True when [it] has a blueprint that isn't in [learned]. Until a sync reports learned blueprints
+     * nothing counts as locked. A weapon's blueprint has no tier in its name: "Anvil Blueprint" makes "Anvil I".
+     */
+    fun blueprintMissing(it: GameItem, learned: Set<String>): Boolean = learned.isNotEmpty() && it.id !in learned &&
+        (Matcher.norm(it.n + " blueprint") in blueprints || Matcher.norm(it.n.removeSuffix(" I") + " blueprint") in blueprints)
 }
 
 /** What a furniture piece accepts. */
