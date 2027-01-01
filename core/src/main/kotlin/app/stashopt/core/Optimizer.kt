@@ -92,12 +92,14 @@ class Optimizer(private val data: GameData) {
         val inv = HashMap(s.inv.filterValues { it > 0 })
         val before = used(inv)
         val crafts = LinkedHashMap<String, Int>()
+        val made = HashMap<String, Int>()
         val cands = data.items.filter {
             it.rc != null && it.rc.isNotEmpty() && it.id !in s.never &&
                 (it.t in Types.CRAFTABLE || (s.gear && Types.kind(it) == Kind.GEAR)) && benchOk(it, s)
         }
 
-        // 1. Crafting, greedy: at most 120 rounds, k at most 200.
+        // 1. Crafting, greedy: at most 120 rounds, k at most 200. Items made here are never spent here, so the
+        // steps can be done in any order; the next plan suggests what can be made from them.
         for (round in 0 until 120) {
             var best: Triple<GameItem, Int, Int>? = null // item, k, saved
             for (p in cands) {
@@ -105,7 +107,7 @@ class Optimizer(private val data: GameData) {
                 var maxK = 200
                 for ((i, q) in ins) {
                     if (q <= 0) { maxK = 0; break }
-                    val avail = (inv[i] ?: 0) - (res[i] ?: 0)
+                    val avail = (inv[i] ?: 0) - maxOf(res[i] ?: 0, made[i] ?: 0)
                     maxK = minOf(maxK, Math.floorDiv(avail, q))
                     if (maxK < 1) break
                 }
@@ -128,6 +130,7 @@ class Optimizer(private val data: GameData) {
                 if (left <= 0) inv.remove(i) else inv[i] = left
             }
             inv[p.id] = safeAdd(inv[p.id] ?: 0, k * p.q)
+            made[p.id] = safeAdd(made[p.id] ?: 0, k * p.q)
             crafts.merge(p.id, k, Int::plus)
         }
         val afterCraft = used(inv)
@@ -233,36 +236,6 @@ class Optimizer(private val data: GameData) {
             furnitureFree = caps.sumOf { it.left },
             sells = sells, after = inv2, reserve = res, offset = offset, overflow = overflow,
         )
-    }
-
-    /**
-     * Cells for the stash grid, at most capacity + 200 (never one per unit).
-     * Each cell is a kind, with flags for slots the plan adds or frees.
-     */
-    data class Cell(val kind: Kind?, val isNew: Boolean = false, val freed: Boolean = false, val over: Boolean = false)
-
-    fun grid(s: AppState, p: Plan): List<Cell> {
-        val cap = s.slots
-        val limit = cap + 200
-        val order = Kind.entries
-        val ids = (s.inv.keys + p.after.keys).toSortedSet(compareBy<String>({ order.indexOf(Types.kind(data.byId[it])) }, { data.byId[it]?.n ?: it }, { it }))
-        val cells = ArrayList<Cell>()
-        var freed = 0
-        for (id in ids) {
-            val b = slots(id, s.inv[id] ?: 0)
-            val a = slots(id, p.after[id] ?: 0)
-            val k = Types.kind(data.byId[id])
-            repeat(minOf(minOf(a, b), limit - cells.size).coerceAtLeast(0)) { cells.add(Cell(k)) }
-            repeat(minOf(a - b, limit - cells.size).coerceAtLeast(0)) { cells.add(Cell(k, isNew = true)) }
-            if (b > a) freed += b - a
-            if (cells.size >= limit) break
-        }
-        repeat(minOf(freed, limit - cells.size).coerceAtLeast(0)) { cells.add(Cell(null, freed = true)) }
-        val n = minOf(maxOf(cap, cells.size), limit)
-        return List(n) { i ->
-            val c = cells.getOrNull(i) ?: Cell(null)
-            if (i >= cap) c.copy(over = true) else c
-        }
     }
 
     /**

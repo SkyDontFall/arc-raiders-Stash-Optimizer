@@ -98,17 +98,49 @@ class OptimizerTest {
             slots = Limits.MAX_SLOTS,
         )
         val p = opt.plan(s)
-        val grid = opt.grid(s, p)
-        assertTrue(grid.size <= s.slots + 200)
+        assertTrue(opt.map(s, p, after = false).groups.sumOf { it.slots.size } <= s.slots + 200)
         assertTrue(p.before > 0)
     }
 
-    @Test fun gridIsCappedAndMarksOverflow() {
-        val s = AppState(inv = mapOf("vase" to 500), slots = 10)
-        val g = opt.grid(s, opt.plan(s))
-        assertEquals(210, g.size)
-        assertTrue(g[10].over)
-        assertFalse(g[9].over)
+    /** A kit is made from boards: boards made in this plan are left for the next plan. */
+    @Test fun madeItemsAreNotSpentInTheSamePlan() {
+        val d = GameData(listOf(
+            GameItem("wire", "Wire", "Basic Material", s = 10),
+            GameItem("board", "Board", "Refined Material", s = 10, rc = mapOf("wire" to 5)),
+            GameItem("kit", "Kit", "Quick Use", s = 10, rc = mapOf("board" to 1)),
+        ), emptyList(), emptyMap())
+        val s = AppState(inv = mapOf("wire" to 11, "board" to 1, "kit" to 1))
+        val p = Optimizer(d).plan(s)
+        assertEquals(listOf("board"), p.crafts.map { it.id })
+        val next = Optimizer(d).plan(PlanSteps.craft(s, p.crafts))
+        assertEquals(mapOf("board" to 2), next.crafts.single().uses)
+    }
+
+    /** Real game data, random stashes: craft steps done in any order end at the plan's stash. */
+    @Test fun craftStepsWorkInAnyOrder() {
+        val real = GameDataBuilder.decode(java.io.File("../app/src/main/assets/gamedata.json").readText())
+        val o = Optimizer(real)
+        val rnd = kotlin.random.Random(7)
+        val ids = real.items.filter { it.t !in Types.HIDDEN }.map { it.id }
+        var several = 0
+        repeat(300) {
+            val s = AppState(inv = ids.shuffled(rnd).take(120).associateWith { rnd.nextInt(1, 200) }, gear = it % 2 == 0)
+            val p = o.plan(s)
+            if (p.crafts.size > 1) several++
+            for (order in listOf(p.crafts, p.crafts.reversed(), p.crafts.shuffled(rnd)))
+                assertEquals(p.after, order.fold(s) { a, c -> PlanSteps.craft(a, listOf(c)) }.inv)
+        }
+        assertTrue("only $several plans with several crafts", several > 30)
+    }
+
+    @Test fun movingOnePieceLeavesTheOthers() {
+        val s = AppState(inv = mapOf("rubber-duck" to 30, "rifle" to 2), furn = listOf(shelf, Furniture("r", "Rack", 4, setOf(Accepts.WEAPONS))))
+        val p = opt.plan(s)
+        val a = PlanSteps.move(s, p.furniture.first { it.furniture.uid == "s1" }.items)
+        assertEquals(mapOf("rifle" to 2), a.inv); assertEquals(mapOf("rubber-duck" to 30), a.out)
+        assertEquals(p.after, PlanSteps.move(s, p.moves).inv)
+        // More than the stash has: only what is there moves.
+        assertEquals(mapOf("rifle" to 2), PlanSteps.move(s, mapOf("rifle" to 9)).out)
     }
 
     @Test fun arcCountShiftsNowAndAfter() {

@@ -49,6 +49,15 @@ class OutpostSyncTest {
         assertNull(OutpostSync.code("abc"))
     }
 
+    @Test fun startersGoIntoTheStoragePlan() {
+        fun g(id: String, how: String) = Goal("f_$id", Groups.FURNITURE, id, emptyMap(), how = how)
+        val gs = listOf(g("chambers_shelf", "S"), g("ornate_den_shelf", "SR"), g("diner_sofa", "R"))
+        val s = OutpostSync.withStarters(OutpostSync.withOwnedQty(AppState(), "f_chambers_shelf", 3, null), gs)
+        assertEquals(setOf("f_chambers_shelf", "f_ornate_den_shelf"), s.owned)
+        assertEquals(3, s.ownedQty["f_chambers_shelf"])
+        assertEquals(3 * 12 + 7, s.furn.sumOf { it.slots })
+    }
+
     /** A hand edit stays until the synced count for that piece changes. */
     @Test fun handEditsWinUntilThePieceChanges() {
         var s = OutpostSync.owned(AppState(), mapOf("f_diner_cupboard" to 2))

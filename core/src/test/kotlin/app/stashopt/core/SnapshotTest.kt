@@ -28,7 +28,7 @@ class SnapshotTest {
         val inv = d.items.filter { it.t !in Types.HIDDEN }.take(300).associate { it.id to Limits.MAX_QTY }
         val s = AppState(inv = inv, slots = 999, furn = FurnitureCatalog.pieces, goals = d.goals.take(20).map { it.id }.toSet())
         val t0 = System.nanoTime()
-        val o = Optimizer(d); val p = o.plan(s); o.grid(s, p)
+        val o = Optimizer(d); val p = o.plan(s); o.map(s, p, after = false)
         val ms = (System.nanoTime() - t0) / 1_000_000
         println("plan over 300 maxed items took $ms ms, crafts=${p.crafts.size}")
         assertTrue("too slow: $ms ms", ms < 8000)
