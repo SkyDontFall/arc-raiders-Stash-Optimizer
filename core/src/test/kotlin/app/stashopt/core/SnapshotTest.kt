@@ -33,4 +33,21 @@ class SnapshotTest {
         println("plan over 300 maxed items took $ms ms, crafts=${p.crafts.size}")
         assertTrue("too slow: $ms ms", ms < 8000)
     }
+
+    /** A design and the furniture it makes are different items, in a sync and in a pasted list. */
+    @Test fun designsAreNotTheirFurniture() {
+        val d = GameDataBuilder.decode(file.readText())
+        val m = Matcher(d.items)
+        val designs = d.items.filter { it.t == "Design" }
+        assertTrue("only ${designs.size} designs", designs.size > 90)
+        for (it in designs) for (words in listOf(false, true)) {
+            assertEquals("Design", d.byId[m.match(it.id.replace('-', '_'), it.n, byWords = words)]?.t)
+            assertEquals("Design", d.byId[m.match(null, it.n, byWords = words)]?.t)
+        }
+        assertEquals("sturdy-shelf-design", m.match("sturdy_shelf_design", "Sturdy Shelf Design", byWords = false))
+        assertEquals("sturdy-shelf", m.match("sturdy_shelf", "Sturdy Shelf", byWords = false))
+        // Three shoes share one name but not one price.
+        assertEquals(3000L, d.byId[m.match("football_shoes_green", "Colorful Shoes (Red)", byWords = false)]?.v)
+        assertEquals("Legendary", d.byId[m.match("study_armchair_design", "Study Armchair Design", byWords = false)]?.r)
+    }
 }

@@ -262,7 +262,7 @@ fun GoalIcon(d: GameData, g: Goal, size: androidx.compose.ui.unit.Dp = 40.dp) {
     val product = when {
         g.item != null -> g.item
         g.k == "blueprint" -> matcherFor(d).match(null, g.n.replace(Regex("(?i)\\s*blueprint\\s*$"), ""))
-        g.st != null -> null
+        g.k == "design" -> matcherFor(d).match(null, g.n, byWords = false)
         else -> null
     }
     Box {

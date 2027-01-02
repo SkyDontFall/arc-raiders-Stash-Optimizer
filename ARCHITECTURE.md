@@ -10,7 +10,7 @@ Architecture overview (code map, decisions, roadmap) for contributors and future
 - Update this file's Status, Design decisions and Roadmap when anything here goes stale.
 
 ## Status
-v2.4.3 (code 21) released: stashes over their limit count overflow. v2.4.2: first release on the 2026 signing key, furniture item lists (plan 2.4 done; 2.5 item 1 shipped early as 2.4.1). Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
+v2.4.4 (code 22) released: designs are their own items, plus both audits' fixes. v2.4.3: stashes over their limit count overflow. v2.4.2: first release on the 2026 signing key, furniture item lists (plan 2.4 done; 2.5 item 1 shipped early as 2.4.1). Android, Kotlin, Jetpack Compose M3, minSdk see app/build.gradle.kts, JDK 21, compileSdk 36.
 Build: `./gradlew :core:test` ; `./gradlew :app:assembleRelease` (needs sdk.dir in local.properties; signing via STASHOPT_STORE_FILE/_STORE_PASSWORD/_KEY_ALIAS/_KEY_PASSWORD env or keystore.properties).
 
 ## Code map
@@ -29,7 +29,7 @@ core/ (pure Kotlin, unit-tested)
 - ArcQuests.kt (2.3): quest hand-ins from ARC Tracker's public /api/quests (parse live or trimmed {quests:[{id,slug,n,t,req}]}, trim, merge). merge(): ARC Tracker wins for every quest it lists (q_<slug>; a quest it lists with no items is dropped), MetaForge-only quests stay; unmatchedItems lists ids Matcher can't place. Repository.withQuests applies it on load (saved filesDir/arctracker-quests.json from the last refresh, else bundled assets/arctracker-quests.json) and on refresh (live, saved after).
 - ArcTrackerParser: an answer without an item list throws (a sync must never empty the stash by mistake; an empty list is fine); stash entries; Research-type entries -> StashPage.research (perkGoals maps to r_<slug> perk goals); overflow.
 - Workshop.kt also: WsFurniture + furnitureGoals (f_<id>, from arctracker.json "furniture", built from tools/at/furniture.txt).
-- Workshop.kt, GameDataBuilder.kt (buildSnapshot task), ArcTrackerParser.kt (stash JSON -> entries, capacity, used), PlanSteps.kt (the stash after a craft or move step is done), Matcher.kt (name norm; word overlap only for pasted lists and reference data, never for the synced stash or overflow: byWords = false), Profiles.kt, Backup.kt, Limits.kt, DataHealth.kt
+- Workshop.kt, GameDataBuilder.kt (buildSnapshot task), ArcTrackerParser.kt (stash JSON -> entries, capacity, used), PlanSteps.kt (the stash after a craft or move step is done), Matcher.kt (name norm; word overlap only for pasted lists and reference data, never for anything synced: byWords = false; ALIASES = ARC Tracker ids MetaForge names differently), Profiles.kt, Backup.kt, Limits.kt, DataHealth.kt
 app/src/main/java/app/stashopt/
 - Avatar: title = app account name, subtitle Level N · @ARC Tracker username · synced; level hidden when 1 while quests are synced done (shownLevel).
 - ui/AppRoot.kt: 4 tabs today|stash|goals|outpost (NavController.switchTab: reselect pops to root; go() routes tab links through it). Large title bar with (i) + avatar (AvatarSheet: accounts, Settings, help). Overlays settings|debug|keyhelp|load|setup?step=. Old routes plan/storage/load map to new tabs. Shake to undo.
@@ -96,10 +96,11 @@ MetaForge: items, prices, recipes, icons. MetaForge quests are stale (missing ~3
 - Themes (Settings > Appearance, folded to one row until opened; segmented Light | Dark | Automatic; Light/Dark = swatch row of that mode's themes; Automatic = Day theme / Night theme rows opening swatch sheets + which one shows now; Material You once per picker, hidden below Android 12): ARC Dark (default), OLED Black (#000, hairline borders), Light, Material You, Midnight, Rust, High contrast. Rarity/group colours >= 4.5:1 on every theme's cards.
 - Onboarding: 3 skippable intro cards; one-time per-screen tip (Got it / Learn more); (i) sheet per screen with annotated picture + glossary; Settings > Help: Replay intro, Reset tips. Built in 2.0 so tips match the new screens.
 - Lists: every list is an InsetGroup (no ListItem with its own square background). Long sections collapse (header + count + chevron, remembered): Today steps; Stash Loadout (closed) + categories; Goals quest traders / projects / Saving for / Done (closed) / research list / materials / hand-in; Outpost stash size, rooms, furniture kinds (closed unless filtered), storage.
-- Icons on every item mention (20/32/44); blueprint = product icon + corner mark; fallback rarity tile + initials.
+- Icons on every item mention (20/32/44); blueprint and design = product icon + corner mark (ItemIcon; Icons2.picture maps a design to its furniture's picture); fallback rarity tile + initials.
 
 ## Roadmap (in order)
-- [x] Second audit, 11 fixes (R, 2027-01-02; merged, not released): learned blueprints, double undo, station levels going down, restore keys, partly failed syncs named, wishlist drag, CI app compile, undo tests, empty shelves, backup without a file, double taps; plus the launch crash M
+- [x] Designs shown as their furniture (R, 2027-01-02; released v2.4.4): word overlap matched "Sturdy Shelf Design" to "Sturdy Shelf"; Design items are now in the game data (GameData.CURRENT_VERSION 2), strict matching for loadout, learned blueprints and Outpost display too, Matcher.ALIASES for ARC Tracker ids that MetaForge names differently, corner mark on design and blueprint pictures. All 1005 ARC Tracker items checked S
+- [x] Second audit, 11 fixes (R, 2027-01-02; released v2.4.4): learned blueprints, double undo, station levels going down, restore keys, partly failed syncs named, wishlist drag, CI app compile, undo tests, empty shelves, backup without a file, double taps; plus the launch crash M
 - [x] Stash over its limit (R, 2027-01-01; released v2.4.3): overflow stacks count in used slots, Today and map show "N over", sell steps are marked until it all fits; Overflow sheet no longer calls extra stacks of one item "couldn't be matched" M
 - [x] 1.5.1 game data error on every launch (quiet auto refresh, retries, clearer errors)
 - [x] Plan-tab nav bug; tick+Done -> one state; stash size picker + Ermal expansions (shipped in 2.0)

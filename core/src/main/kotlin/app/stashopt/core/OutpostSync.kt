@@ -94,7 +94,7 @@ object OutpostSync {
     /** Items on display, matched to game item ids: what the Outpost holds outside the stash. */
     fun displayed(l: OutpostLayout, matcher: Matcher): Map<String, Int> {
         val out = LinkedHashMap<String, Int>()
-        for ((id, n) in l.decorations) matcher.match(id, null)?.let { out[it] = Limits.qty((out[it] ?: 0).toLong() + n) }
+        for ((id, n) in l.decorations) matcher.match(id, null, byWords = false)?.let { out[it] = Limits.qty((out[it] ?: 0).toLong() + n) }
         return out
     }
 

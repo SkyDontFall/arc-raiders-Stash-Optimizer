@@ -3,7 +3,7 @@ package app.stashopt.core
 /**
  * Matches ids and names from ARC Tracker, the community data and pasted lists to the
  * MetaForge item list (the master list). Order: exact id, underscores to hyphens,
- * normalised name (plural-insensitive), then word overlap of at least 60%.
+ * normalised name (plural-insensitive), then word overlap of at least 60%. [ALIASES] come before all of these.
  */
 class Matcher(items: Collection<GameItem>) {
     private val ids = items.associateBy { it.id }
@@ -32,6 +32,7 @@ class Matcher(items: Collection<GameItem>) {
         val idKey = id?.trim()?.lowercase()
         if (!idKey.isNullOrEmpty()) {
             manual[manualKey(idKey)]?.let { if (it in ids) return it }
+            ALIASES[idKey]?.let { if (it in ids) return it }
             if (idKey in ids) return idKey
             val hy = idKey.replace('_', '-')
             if (hy in ids) return hy
@@ -60,6 +61,17 @@ class Matcher(items: Collection<GameItem>) {
     }
 
     companion object {
+        /** ARC Tracker ids whose MetaForge item has another name, or shares its name with other items. */
+        private val ALIASES = mapOf(
+            "aphelion" to "aphelion-rifle",
+            "rascal_i" to "rascal",
+            "football_shoes_green" to "colorful-shoes-rare",
+            "football_shoes_red" to "colorful-shoes-epic",
+            "football_shoes_silver" to "colorful-shoes",
+            "study_armchair" to "study-armchair-res-armchair-01-a",
+            "study_armchair_design" to "study-armchair-design-res-armchair-01-a",
+        )
+
         fun norm(s: String): String = s.lowercase().replace("&", "and").replace(Regex("[^a-z0-9]+"), " ").trim()
 
         private fun singular(w: String): String = when {

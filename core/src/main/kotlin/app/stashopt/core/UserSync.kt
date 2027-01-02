@@ -113,10 +113,10 @@ object UserSync {
             val idm = id?.replace(Regex("[_-]?blueprint$"), "")
             // targetItemId names what it makes; weapons are crafted at tier I, which MetaForge names "Anvil I" (live check 2026-12-21).
             val target = o.str("targetItemId", "target_item_id", "targetId")
-            val hit = matcher.match(idm, nm)?.takeIf { d.byId[it]?.t != "Blueprint" }
-                ?: target?.let { t -> matcher.match(t, null) }?.takeIf { d.byId[it]?.t != "Blueprint" }
-                ?: nm?.let { n -> matcher.match(null, "$n I") }
-                ?: target?.let { t -> matcher.match(t + "_i", null) }
+            val hit = matcher.match(idm, nm, byWords = false)?.takeIf { d.byId[it]?.t != "Blueprint" }
+                ?: target?.let { t -> matcher.match(t, null, byWords = false) }?.takeIf { d.byId[it]?.t != "Blueprint" }
+                ?: nm?.let { n -> matcher.match(null, "$n I", byWords = false) }
+                ?: target?.let { t -> matcher.match(t + "_i", null, byWords = false) }
                 // Untiered weapons carry a word more in MetaForge ("Aphelion" -> "Aphelion Rifle").
                 ?: nm?.let { n -> val k = Matcher.norm(n) + " "; d.items.filter { it.t == "Weapon" && !it.rc.isNullOrEmpty() && Matcher.norm(it.n).startsWith(k) }.minByOrNull { it.n.length }?.id }
             hit?.let { items += it }
@@ -158,7 +158,7 @@ object UserSync {
         fun matchOf(o: JsonObject): Pair<String, Int>? {
             val inner = o["item"] as? JsonObject
             val (id, name) = ids(inner ?: o)
-            val m = matcher.match(id?.lowercase(), name, manual) ?: return null
+            val m = matcher.match(id?.lowercase(), name, manual, byWords = false) ?: return null
             val q = (o.num("quantity", "count", "qty", "amount") ?: inner?.num("quantity", "count") ?: 1.0).toInt().coerceIn(1, Limits.MAX_QTY)
             return m to q
         }

@@ -617,8 +617,9 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
 
     private val iconClient by lazy { app.stashopt.net.Http.clientFor("static.metaforge.app") { emptyMap() } }
 
-    private fun hasIcon(id: String): Boolean =
+    private fun hasIcon(item: String): Boolean = app.stashopt.ui.Icons2.picture(item).let { id ->
         File(ctx.filesDir, "icons/$id.webp").exists() || try { ctx.assets.open("icons/$id.webp").close(); true } catch (e: Exception) { false }
+    }
 
     /** Downloads at most 150 missing pictures from MetaForge's image host. No keys are sent; size is capped. */
     private fun fetchMissingIcons(raw: List<JsonObject>, d: GameData) {
@@ -647,11 +648,11 @@ class Repository(private val ctx: Context, val vault: KeyVault) {
             if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) continue
             val bmp = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: continue
             val small = android.graphics.Bitmap.createScaledBitmap(bmp, 112, 112, true)
-            File(dir, "${it.id}.webp").outputStream().use { out ->
+            File(dir, "${app.stashopt.ui.Icons2.picture(it.id)}.webp").outputStream().use { out ->
                 @Suppress("DEPRECATION")
                 small.compress(if (android.os.Build.VERSION.SDK_INT >= 30) android.graphics.Bitmap.CompressFormat.WEBP_LOSSY else android.graphics.Bitmap.CompressFormat.WEBP, 80, out)
             }
-            app.stashopt.ui.Icons2.forget(it.id)
+            app.stashopt.ui.Icons2.forget(app.stashopt.ui.Icons2.picture(it.id))
         }
     }
 

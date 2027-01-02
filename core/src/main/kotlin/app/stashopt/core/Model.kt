@@ -135,7 +135,7 @@ data class GameData(
 ) {
     companion object {
         /** Raise this whenever the app starts needing data that older saved files don't have. */
-        const val CURRENT_VERSION = 1
+        const val CURRENT_VERSION = 2
     }
 
     @kotlinx.serialization.Transient
@@ -274,7 +274,7 @@ object Types {
     val GEAR = setOf("Weapon", "Augment", "Shield", "Modification")
     val CRAFTABLE = setOf("Basic Material", "Topside Material", "Refined Material", "Quick Use", "Ammunition", "Nature", "Misc", "Material")
     /** Not stash items: never listed. */
-    val HIDDEN = setOf("Cosmetic", "Outfits", "Stencil", "Design", "Research")
+    val HIDDEN = setOf("Cosmetic", "Outfits", "Stencil", "Research")
     const val RESEARCH_ITEM = "Research Item"
     val FOOD_NAMES = setOf("apricot", "lemon", "prickly pear", "agave", "roots")
 
@@ -297,7 +297,7 @@ object Types {
         "agave air-freshener alarm-clock alien-duck apricot arcade-duck archive-desk-lamp bent-clothes-hanger " +
         "bicycle-pump bloated-tuna-can blown-fuses breathtaking-snow-globe broken-flashlight " +
         "broken-handheld-radio broken-taser bronze-statuette bureau-desk-lamp burnt-out-candles candle-holder " +
-        "cat-bed coffee-pot colorful-shoes colorful-shoes-green colorful-shoes-red colorful-shoes-silver " +
+        "cat-bed coffee-pot colorful-shoes colorful-shoes-epic colorful-shoes-rare " +
         "crumpled-plastic-bottle dart-board dead-flowers deflated-football desk-lamp diving-googles " +
         "dog-collar doodly-duck elephant-obelisk empty-wine-bottle equatorial-sundial expired-pasta " +
         "expired-respirator faded-photograph familiar-duck fancy-plate film-reel fine-wristwatch flashy-duck " +

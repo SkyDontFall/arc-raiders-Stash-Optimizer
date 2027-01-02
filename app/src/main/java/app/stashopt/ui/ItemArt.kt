@@ -8,6 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -37,8 +41,12 @@ object Icons2 {
     private val cache = LruCache<String, ImageBitmap>(300)
     private val missing = HashSet<String>()
 
-    fun load(ctx: Context, id: String): ImageBitmap? {
-        if (!Limits.validId(id)) return null
+    /** The picture for an item: a design has its furniture piece's picture, as in the game. */
+    fun picture(id: String) = id.replace("-design", "")
+
+    fun load(ctx: Context, item: String): ImageBitmap? {
+        if (!Limits.validId(item)) return null
+        val id = picture(item)
         cache.get(id)?.let { return it }
         synchronized(missing) { if (id in missing) return null }
         val opts = BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
@@ -85,6 +93,9 @@ fun ItemIcon(item: GameItem?, id: String, size: Dp = 44.dp) {
         if (bmp != null) Image(bmp, contentDescription = item?.n, modifier = Modifier.fillMaxSize().padding(size / 12))
         else Text((item?.n ?: id).split(' ', '-').filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() },
             color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value / 3).sp)
+        // Same picture as what it makes, so mark it.
+        if (item?.t == "Design" || item?.t == "Blueprint") Icon(Icons.Filled.Description, item.t, tint = Color(0xFF7AA2FF),
+            modifier = Modifier.align(Alignment.BottomStart).padding(size / 20).size(size / 2.8f).background(Color(0xCC000000), CircleShape).padding(size / 24))
     }
 }
 
