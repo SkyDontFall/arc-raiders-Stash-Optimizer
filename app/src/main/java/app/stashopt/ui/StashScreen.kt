@@ -197,6 +197,7 @@ private fun ItemEditSheet(vm: MainViewModel, d: GameData, s: AppState, id: Strin
             (s.overflow[id] ?: 0).takeIf { it > 0 }?.let { o ->
                 Text("+${fmt(o)} in overflow, usable once the game moves it into your stash", style = MaterialTheme.typography.bodySmall, color = Warn, modifier = Modifier.padding(top = 6.dp))
             }
+            LearnedRow(vm, s, it, Modifier.padding(top = 12.dp))
             val wished = s.itemWishes[id] ?: 0
             InsetGroup(Modifier.padding(top = 12.dp)) {
                 row { InsetRow(if (wished > 0) "On your Wishlist" else "Add to Wishlist", icon = if (wished > 0) Icons.Filled.Star else Icons.Filled.StarBorder,

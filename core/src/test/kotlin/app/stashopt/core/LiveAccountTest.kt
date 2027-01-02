@@ -55,7 +55,9 @@ class LiveAccountTest {
         assertEquals(emptyList<String>(), d.items.filter { !it.rc.isNullOrEmpty() && d.blueprintMissing(it, learned) }.map { it.n })
         // 90 learned; weapons match their tier I item since 2.3 (Anvil -> Anvil I).
         assertTrue("anvil-i" in learned && "il-toro-i" in learned && "aphelion-rifle" in learned)
-        assertEquals(90, learned.size)
+        val (bps, made) = learned.partition { d.byId[it]?.t == "Blueprint" }
+        assertEquals(90, made.size)
+        assertEquals(90, bps.size)
         assertEquals(10, qDone.size)
         // The incomplete-quests endpoint lists quests with completed:false only, no objective counts.
         assertTrue(prog.isEmpty())

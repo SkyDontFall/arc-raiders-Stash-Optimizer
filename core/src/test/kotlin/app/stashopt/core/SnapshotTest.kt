@@ -34,6 +34,17 @@ class SnapshotTest {
         assertTrue("too slow: $ms ms", ms < 8000)
     }
 
+    /** ARC Tracker calls them "Bulwark", MetaForge "Bulwark Stencil". */
+    @Test fun stencilsMatchWithoutTheWord() {
+        val d = GameDataBuilder.decode(file.readText())
+        val m = Matcher(d.items)
+        val stencils = d.items.filter { it.t == "Stencil" }
+        assertEquals(21, stencils.size)
+        for (it in stencils) assertEquals(it.id, m.match(it.id.removeSuffix("-stencil").replace('-', '_'), it.n.removeSuffix(" Stencil"), byWords = false))
+        assertTrue(stencils.all { it.r in Types.STENCIL_COST })
+        assertEquals("stencil-parts", m.match("stencil_parts", "Stencil Parts", byWords = false))
+    }
+
     /** A design and the furniture it makes are different items, in a sync and in a pasted list. */
     @Test fun designsAreNotTheirFurniture() {
         val d = GameDataBuilder.decode(file.readText())

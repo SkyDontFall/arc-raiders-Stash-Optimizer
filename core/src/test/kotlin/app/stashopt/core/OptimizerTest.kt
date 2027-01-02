@@ -172,6 +172,22 @@ class OptimizerTest {
         assertEquals(210, m.groups.sumOf { it.slots.size })
     }
 
+    /** Learned blueprints, designs and stencils are sold first; unlearned, researched or kept ones are not. */
+    @Test fun sellsWhatIsAlreadyLearned() {
+        val d = data.copy(items = data.items + GameItem("bp", "A Blueprint", "Blueprint", v = 5000) +
+            GameItem("de", "B Design", "Design", v = 5000) + GameItem("st", "C Stencil", "Stencil", v = 5000) + GameItem("tri", "Cheap", "Trinket", v = 1),
+            goals = data.goals + Goal("r_de", Groups.RESEARCH, "B Design", emptyMap(), k = "design"))
+        val s = AppState(inv = mapOf("bp" to 2, "de" to 1, "st" to 1, "tri" to 1), done = setOf("r_de"))
+        fun sells(s: AppState) = Optimizer(d).plan(s).sells.map { it.id to it.qty }
+        assertEquals(listOf("tri" to 1), sells(s))
+        val all = s.copy(learned = setOf("bp"), learnedByHand = setOf("de", "st"))
+        assertEquals(setOf("bp" to 2, "de" to 1, "st" to 1), sells(all).take(3).toSet())
+        assertEquals("tri" to 1, sells(all).last())
+        assertEquals(1, Optimizer(d).plan(all.copy(keep = mapOf("bp" to 1))).sells.single { it.id == "bp" }.qty)
+        // A learned id that isn't a blueprint, design or stencil (the item a blueprint makes) is never sold for it.
+        assertTrue(Optimizer(d).plan(AppState(inv = mapOf("anvil-i" to 1), learned = setOf("anvil-i"))).sells.isEmpty())
+    }
+
     @Test fun onlyCraftsWithLearnedBlueprints() {
         val d = data.copy(items = data.items + GameItem("heavy-ammo-bp", "Heavy Ammo Blueprint", "Blueprint") +
             GameItem("anvil-bp", "Anvil Blueprint", "Blueprint") + GameItem("anvil-i", "Anvil I", "Weapon") + GameItem("anvil-ii", "Anvil II", "Weapon"))

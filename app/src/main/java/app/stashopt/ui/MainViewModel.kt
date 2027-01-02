@@ -177,6 +177,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun never(id: String) = change("Step hidden") { s -> s.copy(never = s.never + id) }
     fun unnever(id: String) = change("Step restored") { s -> s.copy(never = s.never - id) }
     fun unneverAll() = change("All steps restored") { s -> s.copy(never = emptySet()) }
+    fun setLearned(id: String, on: Boolean) = change(if (on) "Marked as learned" else "Not learned") { s ->
+        s.copy(learnedByHand = if (on) s.learnedByHand + id else s.learnedByHand - id)
+    }
     private fun name(id: String) = data.value?.byId?.get(id)?.n ?: id
     fun keepAll(id: String) = change("Always keeping these") { s -> s.copy(keep = s.keep + (id to (s.inv[id] ?: 0))) }
     fun stopKeeping(id: String) = change("Stopped keeping") { s -> s.copy(keep = s.keep - id) }

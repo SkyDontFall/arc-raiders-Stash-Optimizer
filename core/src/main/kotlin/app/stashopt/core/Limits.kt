@@ -99,6 +99,7 @@ object StateSanitizer {
             playerLevel = s.playerLevel.coerceIn(0, 999),
             levelByHand = s.levelByHand.coerceIn(0, PlayerLevel.MAX),
             learned = s.learned.filter { Limits.validId(it) }.take(2000).toSet(),
+            learnedByHand = s.learnedByHand.filter { Limits.validId(it) }.take(2000).toSet(),
         )
     }
 }
