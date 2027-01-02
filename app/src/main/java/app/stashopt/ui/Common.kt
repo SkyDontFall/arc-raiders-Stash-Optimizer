@@ -67,7 +67,7 @@ fun ItemSheet(data: GameData, id: String, onDismiss: () -> Unit) {
             }
             it.rc?.let { rc ->
                 Spacer(Modifier.height(14.dp))
-                Text("Craft" + (if (it.q > 1) ", makes ${it.q}" else "") + if (it.b.isEmpty()) "" else " at", fontWeight = FontWeight.SemiBold)
+                Text("Craft" + (if (it.q > 1) ", makes ${it.q}" else "") + if (it.b.isEmpty() || Types.IN_RAID in it.b) "" else " at", fontWeight = FontWeight.SemiBold)
                 if (it.b.isNotEmpty()) Box(Modifier.padding(top = 4.dp)) { BenchLabel(data, it.b, it.bl, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurface) }
                 Box(Modifier.padding(top = 6.dp)) { TileRow(data, rc, width = 56.dp) }
             }

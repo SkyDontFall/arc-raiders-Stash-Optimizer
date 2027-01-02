@@ -102,17 +102,36 @@ object GameDataBuilder {
         }
 
         val compId: (JsonObject) -> String? = { it.obj("component")?.str("id")?.lowercase() ?: it.str("item_id")?.lowercase() }
+        // MetaForge keeps current recipes and recycling under "relationships"; the older lists beside it are out of
+        // date for hundreds of items (checked against ARC Tracker, 2027-01-02). Those are used only without it.
+        fun JsonObject.rel(k: String) = (obj("relationships")?.arr(k) ?: JsonArray(emptyList())).mapNotNull { it as? JsonObject }
+        val itemId: (JsonObject) -> String? = { it.obj("item")?.str("id")?.lowercase() }
+        // An upgrade is listed on the weapon it starts from, which its cost leaves out. Amplified weapons are left
+        // out: they have several ways in and need a researched perk.
+        val upgrades = HashMap<String, Map<String, Int>>()
+        for ((o, from) in raws) if (from.t == "Weapon") for (u in o.rel("operations")) {
+            if (u.str("kind") != "upgrade") continue
+            val to = (u.arr("outputs")?.singleOrNull() as? JsonObject)?.let(itemId) ?: continue
+            if (to == from.id || to.startsWith("amplified-")) continue
+            qtyMap(u.arr("inputs"), itemId, known, drop)?.let { upgrades[to] = mapOf(from.id to 1) + it }
+        }
         val items = raws.map { (o, base) ->
-            val rc = qtyMap(o.arr("components"), compId, known, drop)
-            val ry = qtyMap(o.arr("recycle_components"), compId, known, drop)
+            val recipes = o.rel("recipes")
+            // Research is a goal, not a craft. The same recipe at two benches is listed twice.
+            val crafts = recipes.filter { it.str("station")?.contains("research", ignoreCase = true) != true }
+            val rc = crafts.firstOrNull()?.let { qtyMap(it.arr("ingredients"), itemId, known, drop) } ?: upgrades[base.id]
+                ?: if (recipes.isEmpty()) qtyMap(o.arr("components"), compId, known, drop) else null
+            val ry = if (o.obj("relationships")?.arr("recycling") != null) qtyMap(o.obj("relationships")!!.arr("recycling"), itemId, known, drop)
+                else qtyMap(o.arr("recycle_components"), compId, known, drop)
             val c = cByMf[base.id]
             if (rc == null) base.copy(ry = ry) else {
-                val mfQ = (o.num("craft_quantity") ?: o.num("craftQuantity") ?: o.num("yield"))
+                val mfQ = (crafts.firstOrNull()?.num("outputQuantity") ?: o.num("craft_quantity") ?: o.num("craftQuantity") ?: o.num("yield"))
                 val cq = c?.num("q")
                 val q = Limits.qty(mfQ ?: cq ?: 1.0).coerceAtLeast(1)
                 val cb = (c?.get("b") as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { s -> Limits.validId(s) } }
-                val (b, bl) = if (cb != null) cb to (c.num("bl")?.toInt()?.coerceIn(1, Limits.MAX_BENCH_LEVEL) ?: 1)
-                else parseBench(o.str("workbench"))
+                val inRaid = recipes.isEmpty() && o.rel("operations").any { it.str("kind") == "field-crafting" }
+                val (b, bl) = if (inRaid) listOf(Types.IN_RAID) to 1 else if (cb != null) cb to (c.num("bl")?.toInt()?.coerceIn(1, Limits.MAX_BENCH_LEVEL) ?: 1)
+                else parseBench(crafts.mapNotNull { it.str("station") }.joinToString(" or ").ifEmpty { o.str("workbench") })
                 base.copy(rc = rc, ry = ry, q = q, b = b, bl = bl)
             }
         }

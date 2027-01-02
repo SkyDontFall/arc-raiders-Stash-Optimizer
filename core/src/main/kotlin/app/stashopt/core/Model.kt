@@ -278,6 +278,8 @@ object Types {
     /** Not stash items: never listed. */
     val HIDDEN = setOf("Cosmetic", "Outfits", "Research")
     const val RESEARCH_ITEM = "Research Item"
+    /** "Bench" of a recipe that only works during a raid: shown, never planned. */
+    const val IN_RAID = "in_raid"
     /** Learned once, which uses the item up. A later copy can only be sold. */
     val LEARNABLE = setOf("Blueprint", "Design", "Stencil")
 

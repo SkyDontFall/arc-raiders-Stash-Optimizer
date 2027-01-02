@@ -84,6 +84,7 @@ class Optimizer(private val data: GameData) {
 
     private fun benchOk(it: GameItem, s: AppState): Boolean {
         if (it.b.isEmpty()) return true
+        if (Types.IN_RAID in it.b) return false
         return it.b.any { b -> val l = s.bench[b]; l == null || l >= it.bl }
     }
 

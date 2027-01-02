@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.stashopt.core.GameData
+import app.stashopt.core.Types
 
 /**
  * Workshop station icons, redrawn in 2.2 to match the game's workshop rail
@@ -130,6 +131,7 @@ fun BenchIcon(id: String, size: Dp = 36.dp, modifier: Modifier = Modifier) {
 @Composable
 fun BenchLabel(d: GameData, benches: List<String>, level: Int, style: TextStyle = MaterialTheme.typography.bodySmall, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, prefix: String = "") {
     if (benches.isEmpty()) return
+    if (Types.IN_RAID in benches) { Text("Only during a raid", style = style, color = color); return }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (prefix.isNotEmpty()) Text(prefix, style = style, color = color)
         benches.forEachIndexed { i, b ->

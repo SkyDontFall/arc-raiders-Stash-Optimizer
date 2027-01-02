@@ -51,8 +51,8 @@ class LiveAccountTest {
         println("PROJECTS done phases=${pDone.size}")
         println("BLUEPRINTS learned items=${learned.size} goals=${bpGoals.size}")
         println("QUEST PROGRESS $prog")
-        // This account has learned every blueprint: no recipe may count as locked.
-        assertEquals(emptyList<String>(), d.items.filter { !it.rc.isNullOrEmpty() && d.blueprintMissing(it, learned) }.map { it.n })
+        // This account has learned 90 of the 91 blueprints, all but Banjo: only that recipe may count as locked.
+        assertEquals(listOf("Banjo"), d.items.filter { !it.rc.isNullOrEmpty() && d.blueprintMissing(it, learned) }.map { it.n })
         // 90 learned; weapons match their tier I item since 2.3 (Anvil -> Anvil I).
         assertTrue("anvil-i" in learned && "il-toro-i" in learned && "aphelion-rifle" in learned)
         val (bps, made) = learned.partition { d.byId[it]?.t == "Blueprint" }
