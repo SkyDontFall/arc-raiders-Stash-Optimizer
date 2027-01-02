@@ -84,6 +84,7 @@ class Optimizer(private val data: GameData) {
 
     private fun benchOk(it: GameItem, s: AppState): Boolean {
         if (it.b.isEmpty()) return true
+        if (Types.IN_RAID in it.b) return false
         return it.b.any { b -> val l = s.bench[b]; l == null || l >= it.bl }
     }
 
@@ -186,13 +187,14 @@ class Optimizer(private val data: GameData) {
         }
         val afterMove = used(inv2)
 
-        // 3. Sell or recycle: trinkets and recyclables above reserve, cheapest per freed slot first.
+        // 3. Sell or recycle: what is already learned first (no use left), then trinkets and recyclables
+        // above reserve, cheapest per freed slot first.
         val usedNow = used(inv2)
         data class Raw(val id: String, val m: Int, val fs: Int, val coins: Long, val per: Double, val gets: Map<String, Int>?, val net: Int?)
         val raws = ArrayList<Raw>()
         for ((id, q) in inv2) {
             val it = data.byId[id] ?: continue
-            if (it.t != "Trinket" && it.t != "Recyclable") continue
+            if (it.t != "Trinket" && it.t != "Recyclable" && !Types.learned(s, it)) continue
             if (id in s.never) continue
             val r = res[id] ?: 0
             val m = q - r
@@ -210,7 +212,7 @@ class Optimizer(private val data: GameData) {
             }
             raws.add(Raw(id, m, fs, m.toLong() * it.v, (m.toDouble() * it.v) / fs, gets, net))
         }
-        raws.sortBy { it.per }
+        raws.sortWith(compareBy({ data.byId[it.id]?.t !in Types.LEARNABLE }, { it.per }))
         val offset = StashSize.offset(s, before)
         val overflow = Overflow.stacks(s, this)
         var need = afterMove + offset + overflow - s.slots

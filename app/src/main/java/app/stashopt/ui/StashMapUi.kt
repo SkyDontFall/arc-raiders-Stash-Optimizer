@@ -126,7 +126,7 @@ fun StashMapPage(vm: MainViewModel, d: GameData, s: AppState, comp: Computed, op
         }
         item { Legend() }
     }
-    pickedSlot?.let { SlotSheet(d, s, p, it, opt) { picked = null } }
+    pickedSlot?.let { SlotSheet(vm, d, s, p, it, opt) { picked = null } }
 }
 
 /** Two fingers pinching in or out switch between 8, 10 and 14 columns. One finger still scrolls. */
@@ -223,7 +223,7 @@ private fun Legend() {
 
 /** The tapped slot: icon, count, slots, why the plan keeps or frees it. */
 @Composable
-private fun SlotSheet(d: GameData, s: AppState, p: Plan, c: MapSlot, opt: Optimizer, onDismiss: () -> Unit) {
+private fun SlotSheet(vm: MainViewModel, d: GameData, s: AppState, p: Plan, c: MapSlot, opt: Optimizer, onDismiss: () -> Unit) {
     var details by remember { mutableStateOf(false) }
     val id = c.id
     if (details && id != null) { ItemSheet(d, id) { details = false; onDismiss() }; return }
@@ -256,6 +256,7 @@ private fun SlotSheet(d: GameData, s: AppState, p: Plan, c: MapSlot, opt: Optimi
             Spacer(Modifier.height(12.dp))
             if (notes.isEmpty()) Text("The plan leaves this as it is.", style = MaterialTheme.typography.bodyMedium)
             for (n in notes) Text("• $n", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 2.dp))
+            LearnedRow(vm, s, it, Modifier.padding(top = 12.dp))
             OutlinedButton({ details = true }, Modifier.padding(top = 12.dp)) { Text("Recipe and recycling") }
         }
     }

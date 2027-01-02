@@ -43,7 +43,7 @@ class UserSyncTest {
 
     @Test fun blueprints() {
         val (learned, done) = UserSync.learnedBlueprints("""{"data":{"blueprints":[{"id":"bantam_blueprint","name":"Bantam Blueprint","learned":true}]}}""", d, Matcher(items), false)
-        assertEquals(setOf("bantam"), learned)
+        assertEquals(setOf("bantam", "bantam-blueprint"), learned)
         assertEquals(setOf("r_bantam-blueprint"), done)
     }
 

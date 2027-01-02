@@ -44,7 +44,7 @@ val HELP = mapOf(
         "Next steps" to "The five steps that free the most room. Swipe right when done in game, or long-press for options.",
         "Swipe left" to "Stop suggesting that step. Hidden steps and always-kept items show in a row below, where you can bring them back.",
         "Undo" to "A step you mark done stays as a one-line card with Undo until you leave Today.",
-        "All steps" to "The full plan: craft, move to Outpost furniture, sell or recycle, hand in.",
+        "All steps" to "The full plan: craft, move to Outpost furniture, sell or recycle, hand in. Blueprints, designs and stencils you already learned are first on the sell list.",
         "Sync line" to "When ARC Tracker last read your stash. Pull down to sync again.",
     ), listOf("Slot", "Plan step", "Reserve")),
     "stash" to ScreenHelp("stash", "Stash", "Your items by category. Sort by Biggest category to see what eats space.", listOf(

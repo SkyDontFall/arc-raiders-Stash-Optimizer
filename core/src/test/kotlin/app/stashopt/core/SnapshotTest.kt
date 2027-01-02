@@ -34,6 +34,32 @@ class SnapshotTest {
         assertTrue("too slow: $ms ms", ms < 8000)
     }
 
+    /** Values from ARC Tracker; MetaForge's older lists had these wrong or missing. */
+    @Test fun recipesAndRecyclingAreCurrent() {
+        val d = GameDataBuilder.decode(file.readText())
+        fun it(id: String) = d.byId.getValue(id)
+        assertEquals(mapOf("plastic-parts" to 9, "moss" to 1), it("defibrillator").rc)
+        assertEquals(mapOf("simple-gun-parts" to 4), it("light-gun-parts").rc)
+        assertEquals(mapOf("chemicals" to 8), it("epoxy-bucket").ry)
+        assertEquals(mapOf("bettina-i" to 1, "advanced-mechanical-components" to 1, "heavy-gun-parts" to 2), it("bettina-ii").rc)
+        assertTrue(d.items.none { i -> i.t in setOf("Blueprint", "Design") && !i.rc.isNullOrEmpty() })
+        // Made only during a raid: the recipe is there, the plan never suggests it.
+        assertEquals(listOf(Types.IN_RAID), it("fruit-mix").b)
+        val s = AppState(inv = mapOf("lemon" to 50, "apricot" to 50, "prickly-pear" to 50))
+        assertTrue(Optimizer(d).plan(s).crafts.none { c -> c.id == "fruit-mix" })
+    }
+
+    /** ARC Tracker calls them "Bulwark", MetaForge "Bulwark Stencil". */
+    @Test fun stencilsMatchWithoutTheWord() {
+        val d = GameDataBuilder.decode(file.readText())
+        val m = Matcher(d.items)
+        val stencils = d.items.filter { it.t == "Stencil" }
+        assertEquals(21, stencils.size)
+        for (it in stencils) assertEquals(it.id, m.match(it.id.removeSuffix("-stencil").replace('-', '_'), it.n.removeSuffix(" Stencil"), byWords = false))
+        assertTrue(stencils.all { it.r in Types.STENCIL_COST })
+        assertEquals("stencil-parts", m.match("stencil_parts", "Stencil Parts", byWords = false))
+    }
+
     /** A design and the furniture it makes are different items, in a sync and in a pasted list. */
     @Test fun designsAreNotTheirFurniture() {
         val d = GameDataBuilder.decode(file.readText())

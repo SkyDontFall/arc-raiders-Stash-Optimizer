@@ -131,7 +131,7 @@ private fun nextSteps(vm: MainViewModel, d: GameData, p: Plan): List<NextStep> =
     for (f in p.furniture) f.items.entries.firstOrNull()?.let { (id, _) ->
         add(NextStep("m_" + f.furniture.uid, id, "Move to ${f.furniture.name}", listQ(d, f.items), f.used, null) { vm.movedOne(f) })
     }
-    for (sl in p.sells) d.byId[sl.id]?.let { add(NextStep("s_" + sl.id, sl.id, "Sell ${fmt(sl.qty)} × ${it.n}", "${fmt(sl.coins)} coins" + if (sl.recycleGets != null) ", or recycle" else "", sl.slotsFreed, { vm.never(sl.id) }) { vm.sold(sl.id, sl.qty) }) }
+    for (sl in p.sells) d.byId[sl.id]?.let { add(NextStep("s_" + sl.id, sl.id, "Sell ${fmt(sl.qty)} × ${it.n}", "${fmt(sl.coins)} coins" + if (it.t in Types.LEARNABLE) " · you already learned it" else if (sl.recycleGets != null) ", or recycle" else "", sl.slotsFreed, { vm.never(sl.id) }) { vm.sold(sl.id, sl.qty) }) }
     for (h in p.handIn) d.byId[h.id]?.let { add(NextStep("h_" + h.id, h.id, "Hand in ${fmt(h.qty)} × ${it.n}", "${fmt(h.points)} Research Points", h.slotsFreed, { vm.never(h.id) }) { vm.handedIn(h.id, h.qty) }) }
 }.sortedByDescending { it.saved }
 
@@ -299,8 +299,8 @@ private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: 
         }
 
         SectionTitle(if (over > 0) "3. Still $over over: sell or recycle" else "3. If you want more room: sell or recycle")
-        Text("Cheapest per slot first, so you lose the least.", style = MaterialTheme.typography.bodySmall)
-        if (p.sells.isEmpty()) Text("No trinkets or recyclables to sell.")
+        Text("What you already learned first, then the cheapest per slot, so you lose the least.", style = MaterialTheme.typography.bodySmall)
+        if (p.sells.isEmpty()) Text("Nothing to sell: no trinkets, recyclables or things you already learned.")
         for (sl in p.sells.take(10)) {
             val it = d.byId[sl.id] ?: continue
             StepCard(saved = sl.slotsFreed) {
@@ -308,7 +308,7 @@ private fun StepsPage(vm: MainViewModel, d: GameData, s: AppState, p: Plan, go: 
                     ItemTile(d, sl.id, sl.qty, width = 60.dp, showName = false)
                     Column(Modifier.padding(start = 10.dp)) {
                         Text(it.n, fontWeight = FontWeight.SemiBold)
-                        Text("Sell: ${fmt(sl.coins)} coins", style = MaterialTheme.typography.bodySmall)
+                        Text("Sell: ${fmt(sl.coins)} coins" + if (it.t in Types.LEARNABLE) " · you already learned it" else "", style = MaterialTheme.typography.bodySmall)
                         sl.recycleGets?.let { g ->
                             val eff = when { (sl.recycleNet ?: 0) > 0 -> " · frees ${sl.recycleNet}"; (sl.recycleNet ?: 0) < 0 -> " · needs ${-sl.recycleNet!!} slots"; else -> "" }
                             Text("Or recycle into$eff:", style = MaterialTheme.typography.bodySmall)

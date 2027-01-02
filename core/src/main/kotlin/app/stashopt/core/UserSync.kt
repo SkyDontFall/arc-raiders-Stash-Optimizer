@@ -98,7 +98,7 @@ object UserSync {
         return out
     }
 
-    /** Learned blueprints: the MetaForge ids of the items they make, and the blueprint research goals to mark done. */
+    /** Learned blueprints: the MetaForge ids of the blueprints and of the items they make, and the blueprint research goals to mark done. */
     fun learnedBlueprints(body: String, d: GameData, matcher: Matcher, assumeLearned: Boolean): Pair<Set<String>, Set<String>> {
         val research = d.goals.filter { it.g == Groups.RESEARCH && it.k == "blueprint" }.associateBy { plain(it.n) }
         val items = HashSet<String>(); val goals = HashSet<String>()
@@ -120,6 +120,8 @@ object UserSync {
                 // Untiered weapons carry a word more in MetaForge ("Aphelion" -> "Aphelion Rifle").
                 ?: nm?.let { n -> val k = Matcher.norm(n) + " "; d.items.filter { it.t == "Weapon" && !it.rc.isNullOrEmpty() && Matcher.norm(it.n).startsWith(k) }.minByOrNull { it.n.length }?.id }
             hit?.let { items += it }
+            listOfNotNull(matcher.match(id, name, byWords = false), nm?.let { n -> matcher.match(null, "$n Blueprint", byWords = false) })
+                .firstOrNull { d.byId[it]?.t == "Blueprint" }?.let { items += it }
         }
         return items to goals
     }

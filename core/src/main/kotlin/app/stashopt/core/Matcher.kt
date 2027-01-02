@@ -43,6 +43,8 @@ class Matcher(items: Collection<GameItem>) {
             if (k.isEmpty()) continue
             byName[k]?.let { return it }
         }
+        // ARC Tracker leaves the word out: its "Bulwark" is the Bulwark Stencil.
+        for (cand in listOfNotNull(name, idKey?.replace('_', ' '))) byName[key("$cand stencil")]?.let { return it }
         if (!byWords) return null
         for (cand in listOfNotNull(name, idKey?.replace('_', ' ')?.replace('-', ' '))) {
             val w = wordSet(cand)

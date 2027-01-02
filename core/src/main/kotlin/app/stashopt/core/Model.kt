@@ -135,7 +135,7 @@ data class GameData(
 ) {
     companion object {
         /** Raise this whenever the app starts needing data that older saved files don't have. */
-        const val CURRENT_VERSION = 2
+        const val CURRENT_VERSION = 3
     }
 
     @kotlinx.serialization.Transient
@@ -198,8 +198,10 @@ data class AppState(
     /** From ARC Tracker's profile: player name and level, when known. */
     val player: String = "",
     val playerLevel: Int = 0,
-    /** Blueprints ARC Tracker says are learned (MetaForge ids of the items they make). */
+    /** Blueprints ARC Tracker says are learned: MetaForge ids of the blueprints and of the items they make. */
     val learned: Set<String> = emptySet(),
+    /** Blueprints, designs and stencils the user marked as learned (item ids). ARC Tracker shares no designs or stencils. */
+    val learnedByHand: Set<String> = emptySet(),
     /** Stacks in overflow at the last ARC Tracker sync (0 = none or unknown). */
     val arcOverflow: Int = 0,
     /** How many of those stacks couldn't be matched to an item. */
@@ -274,8 +276,18 @@ object Types {
     val GEAR = setOf("Weapon", "Augment", "Shield", "Modification")
     val CRAFTABLE = setOf("Basic Material", "Topside Material", "Refined Material", "Quick Use", "Ammunition", "Nature", "Misc", "Material")
     /** Not stash items: never listed. */
-    val HIDDEN = setOf("Cosmetic", "Outfits", "Stencil", "Research")
+    val HIDDEN = setOf("Cosmetic", "Outfits", "Research")
     const val RESEARCH_ITEM = "Research Item"
+    /** "Bench" of a recipe that only works during a raid: shown, never planned. */
+    const val IN_RAID = "in_raid"
+    /** Learned once, which uses the item up. A later copy can only be sold. */
+    val LEARNABLE = setOf("Blueprint", "Design", "Stencil")
+
+    /** True when another copy of [it] is of no use. A researched goal doesn't count: research gives the item, still to be learned. */
+    fun learned(s: AppState, it: GameItem): Boolean = it.t in LEARNABLE && (it.id in s.learned || it.id in s.learnedByHand)
+
+    /** Stencil Parts that painting one weapon takes, by the stencil's rarity (three player guides agree, 2027-01-02). */
+    val STENCIL_COST = linkedMapOf("Uncommon" to 2, "Rare" to 4, "Epic" to 7, "Legendary" to 15)
     val FOOD_NAMES = setOf("apricot", "lemon", "prickly pear", "agave", "roots")
 
     fun kind(it: GameItem?): Kind = when {

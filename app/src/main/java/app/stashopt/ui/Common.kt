@@ -67,14 +67,38 @@ fun ItemSheet(data: GameData, id: String, onDismiss: () -> Unit) {
             }
             it.rc?.let { rc ->
                 Spacer(Modifier.height(14.dp))
-                Text("Craft" + (if (it.q > 1) ", makes ${it.q}" else "") + if (it.b.isEmpty()) "" else " at", fontWeight = FontWeight.SemiBold)
+                Text("Craft" + (if (it.q > 1) ", makes ${it.q}" else "") + if (it.b.isEmpty() || Types.IN_RAID in it.b) "" else " at", fontWeight = FontWeight.SemiBold)
                 if (it.b.isNotEmpty()) Box(Modifier.padding(top = 4.dp)) { BenchLabel(data, it.b, it.bl, MaterialTheme.typography.bodyMedium, MaterialTheme.colorScheme.onSurface) }
                 Box(Modifier.padding(top = 6.dp)) { TileRow(data, rc, width = 56.dp) }
+            }
+            if (it.t == "Stencil") Types.STENCIL_COST[it.r]?.let { n ->
+                Spacer(Modifier.height(14.dp))
+                Text("Painting one weapon takes", fontWeight = FontWeight.SemiBold)
+                Box(Modifier.padding(top = 6.dp)) { TileRow(data, mapOf("stencil-parts" to n), width = 56.dp) }
+            }
+            if (it.id == "stencil-parts") {
+                Spacer(Modifier.height(14.dp))
+                Text("Needed to paint one weapon", fontWeight = FontWeight.SemiBold)
+                Text(Types.STENCIL_COST.entries.joinToString(" · ") { (r, n) -> "$r $n" }, style = MaterialTheme.typography.bodyMedium)
             }
             Spacer(Modifier.height(14.dp))
             Text(if (it.ry != null) "Recycles into" else "Can't be recycled", fontWeight = FontWeight.SemiBold)
             it.ry?.let { ry -> Box(Modifier.padding(top = 6.dp)) { TileRow(data, ry, width = 56.dp) } }
             MetaForgeCredit()
+        }
+    }
+}
+
+/** "Already learned" for a blueprint, design or stencil: then the plan suggests selling it. Nothing for other items. */
+@Composable
+fun LearnedRow(vm: MainViewModel, s: AppState, it: GameItem?, modifier: Modifier = Modifier) {
+    if (it == null || it.t !in Types.LEARNABLE) return
+    val on = Types.learned(s, it)
+    InsetGroup(modifier) {
+        row {
+            if (it.id in s.learned) InsetRow("Already learned", subtitle = "From ARC Tracker. You can sell this one.")
+            else InsetRow("Already learned", subtitle = if (on) "You can sell this one." else "Turn on if the game shows it as learned. Then the plan suggests selling it.",
+                trailing = { Switch(on, { v -> vm.setLearned(it.id, v) }) }, onClick = { vm.setLearned(it.id, !on) })
         }
     }
 }
